@@ -144,6 +144,7 @@ button.alt{background:var(--blue)}
 .seg{display:inline-flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
 .seg button{background:var(--paper);color:var(--soft);font-size:9px;padding:9px 12px}
 .seg button[aria-pressed="true"]{background:var(--blue);color:var(--ink)}
+#lang{font-family:"Press Start 2P",monospace;font-size:10px;padding:10px 8px;background:var(--paper);color:var(--ink);border:4px solid var(--edge);border-radius:14px;box-shadow:0 5px 0 var(--edge);cursor:pointer}
 button.units{background:var(--pink2)}
 .tabs button.alert:after{content:"!";display:inline-block;margin-left:6px;background:#ff5a6e;color:#fff;border:2px solid var(--edge);border-radius:999px;padding:2px 5px;font-size:8px}
 .amt{font-size:15px;display:flex;align-items:center;justify-content:center;gap:3px}
@@ -162,6 +163,14 @@ button.units{background:var(--pink2)}
 .quip img{width:56px;height:56px;image-rendering:pixelated;flex:none}
 .legend i{width:18px;height:18px;border:3px solid var(--edge);border-radius:5px;display:inline-block}
 .err{color:#d8435f}
+/* Japanese and Korean: the pixel font has no kana/hangul, so use a rounded system font at a readable size */
+:lang(ja) :is(h2,button,select,.tile b,.stormname,.dm), :lang(ko) :is(h2,button,select,.tile b,.stormname,.dm){font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Apple SD Gothic Neo","Noto Sans JP","Noto Sans KR",system-ui,sans-serif;font-weight:800;letter-spacing:0}
+:lang(ja) h2, :lang(ko) h2{font-size:14px}
+:lang(ja) button, :lang(ko) button, :lang(ja) select, :lang(ko) select{font-size:14px}
+:lang(ja) .tabs button, :lang(ko) .tabs button{font-size:14px}
+:lang(ja) .tile b, :lang(ko) .tile b{font-size:12px}
+:lang(ja) .stormname, :lang(ko) .stormname{font-size:20px}
+:lang(ja) .dm, :lang(ko) .dm{font-size:13px}
 a{color:#3d7fc4}
 </style>
 </head>
@@ -176,32 +185,33 @@ a{color:#3d7fc4}
     <img class="logo px" id="logo" src="art/sprites/girl-sunny-wave.png" alt="">
     <div>
       <h1>CHIBI WEATHER</h1>
-      <p class="sub">Your cozy weather, rain + drought pal</p>
+      <p class="sub" data-t="Your cozy weather, rain + drought pal">Your cozy weather, rain + drought pal</p>
     </div>
   </header>
 
   <form id="f">
-    <input id="q" placeholder="City or ZIP, e.g. Austin, TX" autocomplete="off">
-    <button type="submit">GO!</button>
-    <button type="button" class="alt" id="me">MY SPOT</button>
-    <button type="button" class="units" id="units" title="Switch between Fahrenheit and Celsius">°F</button>
+    <input id="q" placeholder="City or ZIP, e.g. Austin, TX" data-t-placeholder="City or ZIP, e.g. Austin, TX" autocomplete="off">
+    <button type="submit" data-t="GO!">GO!</button>
+    <button type="button" class="alt" id="me" data-t="MY SPOT">MY SPOT</button>
+    <button type="button" class="units" id="units" title="Switch between Fahrenheit and Celsius" data-t-title="Switch between Fahrenheit and Celsius">°F</button>
+    <select id="lang" aria-label="Language"></select>
   </form>
 
   <div class="tabs" role="tablist">
-    <button type="button" role="tab" data-page="weather" aria-selected="true">WEATHER</button>
-    <button type="button" role="tab" data-page="drought" aria-selected="false">DROUGHT</button>
-    <button type="button" role="tab" data-page="rain" aria-selected="false">RAINFALL</button>
-    <button type="button" role="tab" data-page="storm" aria-selected="false">STORM</button>
+    <button type="button" role="tab" data-page="weather" aria-selected="true" data-t="WEATHER">WEATHER</button>
+    <button type="button" role="tab" data-page="drought" aria-selected="false" data-t="DROUGHT">DROUGHT</button>
+    <button type="button" role="tab" data-page="rain" aria-selected="false" data-t="RAINFALL">RAINFALL</button>
+    <button type="button" role="tab" data-page="storm" aria-selected="false" data-t="STORM">STORM</button>
   </div>
 
   <!-- ===== WEATHER PAGE ===== -->
   <section class="page" id="page-weather">
     <div class="grid">
       <div class="box">
-        <h2>RIGHT NOW</h2>
+        <h2 data-t="RIGHT NOW">RIGHT NOW</h2>
         <div class="buddy">
           <div class="sprite" id="sprite-w"></div>
-          <div class="bubble"><div class="mood" id="wmood">Pick a place to start.</div><div class="place"></div></div>
+          <div class="bubble"><div class="mood" id="wmood" data-t="Pick a place to start.">Pick a place to start.</div><div class="place"></div></div>
         </div>
         <div class="big" id="temp">--</div>
         <div id="cond" class="cond"></div>
@@ -210,15 +220,15 @@ a{color:#3d7fc4}
       </div>
       <div class="stack">
         <div class="box">
-          <h2>TODAY</h2>
+          <h2 data-t="TODAY">TODAY</h2>
           <div class="tiles" id="tiles"></div>
         </div>
         <div class="box">
-          <h2>NEXT 24 HOURS</h2>
+          <h2 data-t="NEXT 24 HOURS">NEXT 24 HOURS</h2>
           <div class="hours" id="hours"></div>
         </div>
         <div class="box">
-          <h2>7-DAY FORECAST</h2>
+          <h2 data-t="7-DAY FORECAST">7-DAY FORECAST</h2>
           <div class="days" id="days"></div>
         </div>
       </div>
@@ -229,27 +239,27 @@ a{color:#3d7fc4}
   <section class="page" id="page-drought" hidden>
     <div class="grid">
       <div class="box">
-        <h2>DROUGHT CHECK</h2>
+        <h2 data-t="DROUGHT CHECK">DROUGHT CHECK</h2>
         <div class="buddy">
           <div class="sprite" id="sprite-d"></div>
-          <div class="bubble"><div class="mood" id="dmood">Pick a place to start.</div><div class="place"></div></div>
+          <div class="bubble"><div class="mood" id="dmood" data-t="Pick a place to start.">Pick a place to start.</div><div class="place"></div></div>
         </div>
         <div id="dstats" style="margin-top:18px"></div>
       </div>
       <div class="box">
-        <h2>US DROUGHT MAP</h2>
+        <h2 data-t="US DROUGHT MAP">US DROUGHT MAP</h2>
         <div class="mapwrap">
-          <svg id="map" viewBox="0 0 960 600" role="img" aria-label="US Drought Monitor map"></svg>
+          <svg id="map" viewBox="0 0 960 600" role="img" aria-label="US Drought Monitor map" data-t-aria-label="US Drought Monitor map"></svg>
           <div class="zoombtns">
-            <button type="button" id="zin" aria-label="Zoom in">+</button>
-            <button type="button" id="zout" aria-label="Zoom out">-</button>
-            <button type="button" id="zpin" class="alt" aria-label="Zoom to my place">&#9679;</button>
-            <button type="button" id="zreset" class="alt" aria-label="Show whole US">US</button>
+            <button type="button" id="zin" aria-label="Zoom in" data-t-aria-label="Zoom in">+</button>
+            <button type="button" id="zout" aria-label="Zoom out" data-t-aria-label="Zoom out">-</button>
+            <button type="button" id="zpin" class="alt" aria-label="Zoom to my place" data-t-aria-label="Zoom to my place">&#9679;</button>
+            <button type="button" id="zreset" class="alt" aria-label="Show whole US" data-t-aria-label="Show whole US">US</button>
           </div>
         </div>
         <div class="legend" id="legend"></div>
-        <div class="note">Opens zoomed to your area. Scroll or pinch to zoom, drag to move, US to see the whole country.</div>
-        <div class="note" id="mapnote">Loading the latest US Drought Monitor map...</div>
+        <div class="note" data-t="Opens zoomed to your area. Scroll or pinch to zoom, drag to move, US to see the whole country.">Opens zoomed to your area. Scroll or pinch to zoom, drag to move, US to see the whole country.</div>
+        <div class="note" id="mapnote" data-t="Loading the latest US Drought Monitor map...">Loading the latest US Drought Monitor map...</div>
       </div>
     </div>
   </section>
@@ -258,27 +268,27 @@ a{color:#3d7fc4}
   <section class="page" id="page-storm" hidden>
     <div class="grid">
       <div class="box">
-        <h2>STORM UPDATE</h2>
+        <h2 data-t="STORM UPDATE">STORM UPDATE</h2>
         <div class="buddy">
           <div class="sprite" id="sprite-s"></div>
-          <div class="bubble"><div class="mood" id="smood">Pick a place to start.</div><div class="place"></div></div>
+          <div class="bubble"><div class="mood" id="smood" data-t="Pick a place to start.">Pick a place to start.</div><div class="place"></div></div>
         </div>
         <div class="stormname" id="sname"></div>
         <div id="sstats"></div>
       </div>
       <div class="stack">
         <div class="box">
-          <h2>TONIGHT + TOMORROW</h2>
+          <h2 data-t="TONIGHT + TOMORROW">TONIGHT + TOMORROW</h2>
           <div id="stonight"></div>
         </div>
         <div class="box">
-          <h2>STORM TIMELINE</h2>
+          <h2 data-t="STORM TIMELINE">STORM TIMELINE</h2>
           <div id="stimeline"></div>
         </div>
         <div class="box">
-          <h2>NWS ALERTS</h2>
+          <h2 data-t="NWS ALERTS">NWS ALERTS</h2>
           <div id="salerts"></div>
-          <div class="note">Official watches and warnings from <a href="https://www.weather.gov/" target="_blank" rel="noopener">weather.gov</a>. Tap one to read it.</div>
+          <div class="note" data-t-html="Official watches and warnings from {link}. Tap one to read it.">Official watches and warnings from <a href="https://www.weather.gov/" target="_blank" rel="noopener">weather.gov</a>. Tap one to read it.</div>
         </div>
       </div>
     </div>
@@ -288,35 +298,36 @@ a{color:#3d7fc4}
   <section class="page" id="page-rain" hidden>
     <div class="grid">
       <div class="box">
-        <h2>72-HOUR RAIN</h2>
+        <h2 data-t="72-HOUR RAIN">72-HOUR RAIN</h2>
         <div class="buddy">
           <div class="sprite" id="sprite-r"></div>
-          <div class="bubble"><div class="mood" id="rmood">Pick a place to start.</div><div class="place"></div></div>
+          <div class="bubble"><div class="mood" id="rmood" data-t="Pick a place to start.">Pick a place to start.</div><div class="place"></div></div>
         </div>
         <div id="rstats" style="margin-top:18px"></div>
       </div>
       <div class="box">
-        <h2>RAINFALL MAP</h2>
-        <div class="seg" role="group" aria-label="Rainfall map">
-          <button type="button" id="rnext" aria-pressed="true">NEXT 72 HRS</button>
-          <button type="button" id="rpast" aria-pressed="false">PAST 72 HRS</button>
+        <h2 data-t="RAINFALL MAP">RAINFALL MAP</h2>
+        <div class="seg" role="group" aria-label="Rainfall map" data-t-aria-label="Rainfall map">
+          <button type="button" id="rnext" aria-pressed="true" data-t="NEXT 72 HRS">NEXT 72 HRS</button>
+          <button type="button" id="rpast" aria-pressed="false" data-t="PAST 72 HRS">PAST 72 HRS</button>
         </div>
         <div class="mapwrap">
-          <svg id="rmap" viewBox="0 0 960 600" role="img" aria-label="72-hour rainfall map"></svg>
+          <svg id="rmap" viewBox="0 0 960 600" role="img" aria-label="72-hour rainfall map" data-t-aria-label="72-hour rainfall map"></svg>
           <div class="zoombtns">
-            <button type="button" id="rzin" aria-label="Zoom in">+</button>
-            <button type="button" id="rzout" aria-label="Zoom out">-</button>
-            <button type="button" id="rzpin" class="alt" aria-label="Zoom to my place">&#9679;</button>
-            <button type="button" id="rzreset" class="alt" aria-label="Show whole US">US</button>
+            <button type="button" id="rzin" aria-label="Zoom in" data-t-aria-label="Zoom in">+</button>
+            <button type="button" id="rzout" aria-label="Zoom out" data-t-aria-label="Zoom out">-</button>
+            <button type="button" id="rzpin" class="alt" aria-label="Zoom to my place" data-t-aria-label="Zoom to my place">&#9679;</button>
+            <button type="button" id="rzreset" class="alt" aria-label="Show whole US" data-t-aria-label="Show whole US">US</button>
           </div>
         </div>
         <div class="legend" id="rlegend"></div>
-        <div class="note" id="rainnote">Loading the National Weather Service rainfall map...</div>
+        <div class="note" id="rainnote" data-t="Loading the National Weather Service rainfall map...">Loading the National Weather Service rainfall map...</div>
       </div>
     </div>
   </section>
 </div>
 
+<script src="i18n.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script>
@@ -333,7 +344,7 @@ const WMO = {0:'Clear',1:'Mostly clear',2:'Partly cloudy',3:'Cloudy',45:'Fog',48
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // rows: [icon, label, value]
-const rows = list => list.map(([ic,k,v])=>`<div class="row">${icon(ic)}<span class="k">${k}</span><span class="v">${v}</span></div>`).join('');
+const rows = list => list.map(([ic,k,v])=>`<div class="row">${icon(ic)}<span class="k">${t(k)}</span><span class="v">${v}</span></div>`).join('');
 
 // ---- tiny 8x8 pixel icons for the stat labels ----
 const PAL = {Y:'#ffd23f',O:'#ff9f43',B:'#4aa8ff',L:'#bfe6ff',W:'#6f9bd6',C:'#ffffff',E:'#4a2e22',R:'#ff5a6e',P:'#ff8fb1',G:'#5ec26a',D:'#a0703e',S:'#b9c3d6'};
@@ -388,8 +399,8 @@ function skyFor(c){
   if(c.temperature_2m>=92) return 'hot';
   return 'clear';
 }
-const compass = deg => ['N','NE','E','SE','S','SW','W','NW'][Math.round(((deg%360)+360)%360/45)%8];
-const clock = iso => new Date(iso).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+const compass = deg => t('dir:'+['N','NE','E','SE','S','SW','W','NW'][Math.round(((deg%360)+360)%360/45)%8]);
+const clock = iso => new Date(iso).toLocaleTimeString(LOC(),{hour:'numeric',minute:'2-digit'});
 // ---- units (data comes in °F / mph / inches; converted for display) ----
 let metric = false;
 try{ metric = localStorage.getItem('db-units')==='c'; }catch(e){}
@@ -400,8 +411,13 @@ const rainU = i => metric ? (i*25.4).toFixed(i*25.4<10?1:0)+' mm' : i.toFixed(2)
 const snowU = i => metric ? (i*2.54).toFixed(1)+' cm' : i.toFixed(1)+' in';
 const distU = m => metric ? Math.round(m/1000)+' km' : Math.round(m/1609)+' mi';
 const presU = h => metric ? Math.round(h)+' hPa' : (h*0.02953).toFixed(2)+' inHg';
-const uvWord = u => u<3?'Low':u<6?'Moderate':u<8?'High':u<11?'Very high':'Extreme';
+const uvWord = u => t(u<3?'Low':u<6?'Moderate':u<8?'High':u<11?'Very high':'Extreme');
 
+const tr = t;
+// short hour label for the hourly tiles: 3PM (en), 15時 (ja), 오후 3시 (ko), 15:00 (others)
+const hourLabel = iso => LANG==='en' ? new Date(iso).toLocaleTimeString(LOC(),{hour:'numeric'}).replace(' ','')
+  : (LANG==='ja' || LANG==='ko') ? new Date(iso).toLocaleTimeString(LOC(),{hour:'numeric'})
+  : new Date(iso).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'});
 // ---- tabs ----
 function showPage(name){
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected', b.dataset.page===name));
@@ -514,7 +530,8 @@ const proj = d3.geoAlbersUsa().scale(1250).translate([480,300]);
 const path = d3.geoPath(proj);
 let droughtFeatures = null, pin = null;
 
-$('legend').innerHTML = DM.slice(1).map(d=>`<span><i style="background:${d.c}"></i>${esc(d.n)}</span>`).join('');
+function buildLegend(){ $('legend').innerHTML = DM.slice(1).map(d=>`<span><i style="background:${d.c}"></i>${esc(t(d.n))}</span>`).join(''); }
+buildLegend();
 
 // ---- drought data ----
 // Source: the U.S. Drought Monitor's current map, served by Esri's live feed (updated weekly).
@@ -549,7 +566,7 @@ function nextRelease(){
   d.setUTCDate(d.getUTCDate() + add);
   return d.getTime();
 }
-const weekLabel = p => p ? new Date(+p.slice(0,4), +p.slice(4,6)-1, +p.slice(6,8)).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : '';
+const weekLabel = p => p ? new Date(+p.slice(0,4), +p.slice(4,6)-1, +p.slice(6,8)).toLocaleDateString(LOC(),{month:'short',day:'numeric',year:'numeric'}) : '';
 
 // d3 needs each polygon's outer ring clockwise. Sources differ (and simplification can
 // flip some), so check every polygon: one that covers more than half the globe is inside-out.
@@ -561,6 +578,7 @@ function fixWinding(gj){
   });
   return gj;
 }
+function paintMapNote(){ if(droughtState==='ok') $('mapnote').textContent = t('Source: US Drought Monitor, map of {date} (updated weekly on Thursdays).', {date: weekLabel(droughtWeek)}); }
 function drawDrought(gj, week){
   fixWinding(gj);
   droughtFeatures = gj.features.filter(f=>f.geometry).map(f=>({f, level: Number(f.properties.dm ?? f.properties.DM)}));
@@ -569,7 +587,7 @@ function drawDrought(gj, week){
     .attr('d', d=>path(d.f)).attr('fill', d=>DM[d.level+1].c).attr('stroke','none');
   droughtWeek = week;
   droughtState = 'ok';
-  $('mapnote').textContent = `Source: US Drought Monitor, map of ${weekLabel(week)} (updated weekly on Thursdays).`;
+  paintMapNote();
   renderDrought();
 }
 
@@ -601,7 +619,7 @@ async function loadDroughtData(){
   }catch(e){
     if(!droughtFeatures){
       droughtState = 'error';
-      $('mapnote').innerHTML = '<span class="err">Could not load the drought map.</span> <button type="button" class="retry">Try again</button>';
+      $('mapnote').innerHTML = `<span class="err">${t('Could not load the drought map.')}</span> <button type="button" class="retry">${t('Try again')}</button>`;
     }
   }
   renderDrought();
@@ -620,7 +638,7 @@ async function loadDroughtSpot(p){
 }
 document.addEventListener('click', e=>{
   if(!e.target.closest('.retry')) return;
-  $('mapnote').textContent = 'Loading the latest US Drought Monitor map...';
+  $('mapnote').textContent = t('Loading the latest US Drought Monitor map...');
   droughtState = 'loading'; renderDrought();
   loadDroughtData();
   if(current) loadDroughtSpot(current);
@@ -688,8 +706,8 @@ function refreshRain(){
   const url = rainUrl(x0,y0,x1,y1,1440,900), id = ++rainReq, pre = new Image();
   pre.onload = ()=>{ if(id!==rainReq) return;
     rainImg.attr('href',url).attr('x',x0).attr('y',y0).attr('width',x1-x0).attr('height',y1-y0);
-    $('rainnote').textContent = RAIN[rainMode].label + ' Scroll or pinch to zoom.'; };
-  pre.onerror = ()=>{ if(id===rainReq) $('rainnote').innerHTML = '<span class="err">The NWS rainfall map is not answering right now.</span> Try again in a bit.'; };
+    $('rainnote').textContent = tr(RAIN[rainMode].label) + ' ' + tr('Scroll or pinch to zoom.'); };
+  pre.onerror = ()=>{ if(id===rainReq) $('rainnote').innerHTML = `<span class="err">${tr('The NWS rainfall map is not answering right now.')}</span> ${tr('Try again in a bit.')}`; };
   pre.src = url;
 }
 async function rainLegend(){
@@ -698,7 +716,7 @@ async function rainLegend(){
     const j = await (await fetch(`${m.svc}/legend?f=json`)).json();
     const L = j.layers.find(l=>l.layerId===m.layer);
     const items = L.legend.filter(x=>!/^(0|Less than 0\.01|Missing Data)$/.test(x.label.trim())).reverse();
-    $('rlegend').innerHTML = items.map(x=>`<span><img src="data:${x.contentType};base64,${x.imageData}" alt="">${esc(x.label.replace(' (inches)',''))}</span>`).join('') + '<span class="note" style="margin:0">(inches)</span>';
+    $('rlegend').innerHTML = items.map(x=>`<span><img src="data:${x.contentType};base64,${x.imageData}" alt="">${esc(x.label.replace(' (inches)',''))}</span>`).join('') + `<span class="note" style="margin:0">${t('(inches)')}</span>`;
   }catch(e){ $('rlegend').innerHTML = ''; }
 }
 async function loadRainMap(){
@@ -719,7 +737,7 @@ function placeRainPin(p){
 function setRainMode(m){
   rainMode = m;
   $('rnext').setAttribute('aria-pressed', m==='next'); $('rpast').setAttribute('aria-pressed', m==='past');
-  $('rainnote').textContent = 'Loading...';
+  $('rainnote').textContent = t('Loading...');
   refreshRain(); rainLegend();
 }
 $('rnext').onclick = ()=>setRainMode('next');
@@ -740,14 +758,14 @@ async function loadRainSpot(p){
 }
 function renderRain(){
   if(!current) return;
-  if(!rainSpot){ $('rmood').textContent = 'Checking the rain gauges...'; $('rstats').innerHTML = ''; return; }
+  if(!rainSpot){ $('rmood').textContent = t('Checking the rain gauges...'); $('rstats').innerHTML = ''; return; }
   const n = rainSpot.next, pa = rainSpot.past;
-  const when = s => new Date(s.replace(' ','T')+'Z').toLocaleString('en-US',{weekday:'short',hour:'numeric'});
+  const when = s => new Date(s.replace(' ','T')+'Z').toLocaleString(LOC(),{weekday:'short',hour:'numeric'});
   $('rstats').innerHTML = rows([
-    ['umbrella','Next 72 hours', n ? rainU(n.v) : 'n/a'],
-    ['bucket','Past 72 hours', pa ? rainU(pa.v) : 'n/a'],
+    ['umbrella','Next 72 hours', n ? rainU(n.v) : t('n/a')],
+    ['bucket','Past 72 hours', pa ? rainU(pa.v) : t('n/a')],
     ...(n?.a ? [['sun','Forecast', `${when(n.a.start_time)} - ${when(n.a.end_time)}`]] : [])
-  ]) + '<div class="note">Totals come from the same NWS data as the map. The forecast map shows banded amounts, so the next-72-hours number is the band your spot falls in.</div>';
+  ]) + `<div class="note">${t('Totals come from the same NWS data as the map. The forecast map shows banded amounts, so the next-72-hours number is the band your spot falls in.')}</div>`;
   const v = n ? n.v : 0;
   const [girl, cloud, msg] =
     v < 0.01 ? ['girl-sunny-wave','sunny-cool','No rain coming. Stay hydrated!'] :
@@ -756,7 +774,7 @@ function renderRain(){
     v < 3    ? ['girl-rain-soaked','stormbellow-grumpy','Lots of rain coming. Stay dry!'] :
                ['girl-storm-dizzy','stormbellow-storm','Huge rain totals! Watch for flooding.'];
   setMascot('sprite-r', girl, cloud);
-  $('rmood').textContent = msg;
+  $('rmood').textContent = t(msg);
 }
 setMascot('sprite-r','girl-rain-umbrella','nimbus-nib-rain');
 
@@ -803,7 +821,7 @@ function renderTonight(){
   let e = h.time.findIndex(t=>t === tomorrow+'T09:00'); if(e<0) e = s+15;
   const temps = h.temperature_2m.slice(s, e+1);
   const low = Math.min(...temps), lowAt = s + temps.indexOf(low);
-  const lowWhen = new Date(h.time[lowAt]).toLocaleTimeString('en-US',{hour:'numeric'});
+  const lowWhen = new Date(h.time[lowAt]).toLocaleTimeString(LOC(),{hour:'numeric'});
   const [img, tip, cold] =
     low <= 10 ? ['ice-frozen', 'Bitter cold! Start the stove, grab the big blanket, and drip the faucets so pipes don\'t freeze.', 1] :
     low <= 20 ? ['ice-shiver', 'Start the stove tonight! Drip the faucets too, pipes hate this.', 1] :
@@ -813,11 +831,11 @@ function renderTonight(){
     low <  72 ? ['night-happy', 'Comfy night. Windows open?', 0] :
                 ['sunny-sweaty', 'Warm night! Fan on, blanket off.', 0];
   $('stonight').innerHTML = rows([
-    ['moon', 'Low tonight', `${tU(low)}${degU()} <small class="note">around ${lowWhen}</small>`],
+    ['moon', 'Low tonight', `${tU(low)}${degU()} <small class="note">${t('around {time}', {time: lowWhen})}</small>`],
     ['thermo', 'High today', `${tU(d.temperature_2m_max[T])}${degU()}`],
     ['sun', 'High tomorrow', `${tU(d.temperature_2m_max[T+1])}${degU()}`],
     ['flake', 'Low tomorrow night', `${tU(d.temperature_2m_min[T+2] ?? d.temperature_2m_min[T+1])}${degU()}`]
-  ]) + `<div class="quip ${cold?'cold':''}"><img src="art/sprites/${img}.png" alt=""><span>${esc(tip)}</span></div>`;
+  ]) + `<div class="quip ${cold?'cold':''}"><img src="art/sprites/${img}.png" alt=""><span>${esc(t(tip))}</span></div>`;
 }
 function stormMascot(ev){
   if(!ev) return wx && !wx.current.is_day ? ['girl-night-wave','night-happy','No storms ahead! Sleep tight.'] : ['girl-sunny-wave','sunny-cool','No storms ahead! Enjoy the calm.'];
@@ -836,35 +854,35 @@ function renderStorm(){
   const all = findStorms(), big = all.filter(e=>e.big), ev = big[0] || null;
   const [girl, cloud, msg] = stormMascot(ev);
   setMascot('sprite-s', girl, cloud);
-  $('smood').textContent = msg;
+  $('smood').textContent = t(msg);
   const tab = document.querySelector('[data-page=storm]');
   tab.classList.toggle('alert', !!ev || (alerts && alerts.length>0));
-  const when = k => new Date(h.time[k]).toLocaleString('en-US',{weekday:'short',hour:'numeric'});
+  const when = k => new Date(h.time[k]).toLocaleString(LOC(),{weekday:'short',hour:'numeric'});
   const d = wx.daily, wk = {rain: d.precipitation_sum.slice(30).reduce((a,b)=>a+(b||0),0) - d.snowfall_sum.slice(30).reduce((a,b)=>a+(b||0),0)/10, snow: d.snowfall_sum.slice(30).reduce((a,b)=>a+(b||0),0)};
   wk.rain = Math.max(0, wk.rain);
   renderTonight();
   if(!ev){
     const light = all[0];
-    $('sname').textContent = 'ALL CALM';
+    $('sname').textContent = t('ALL CALM');
     $('sstats').innerHTML = rows([
-      ['sun','Next 7 days', 'No storms'],
+      ['sun','Next 7 days', t('No storms')],
       ['drop','Total rain, 7 days', rainU(wk.rain)],
       ['flake','Total snow, 7 days', snowU(wk.snow)],
-      ['umbrella','Next wet spell', light ? `${when(light.a)}, ${rainU(light.water)}` : 'None'],
-    ]) + '<div class="note">A storm here means 0.5 in of rain, 2 in of snow, thunder, ice, or strong wind on the way.</div>';
-    $('stimeline').innerHTML = '<div class="calm"><img src="art/sprites/sunny-cool.png" alt=""><div>Nothing stormy in the next 7 days.</div></div>';
+      ['umbrella','Next wet spell', light ? `${when(light.a)}, ${rainU(light.water)}` : t('None')],
+    ]) + `<div class="note">${t('A storm here means 0.5 in of rain, 2 in of snow, thunder, ice, or strong wind on the way.')}</div>`;
+    $('stimeline').innerHTML = '<div class="calm"><img src="art/sprites/sunny-cool.png" alt=""><div>' + t('Nothing stormy in the next 7 days.') + '</div></div>';
   } else {
-    $('sname').textContent = ev.kind.toUpperCase();
+    $('sname').textContent = t(ev.kind).toLocaleUpperCase(LOC());
     $('sstats').innerHTML = rows([
-      ['umbrella','Starts', ev.startsNow ? 'Now' : when(ev.a)],
+      ['umbrella','Starts', ev.startsNow ? t('Now') : when(ev.a)],
       ['moon','Ends', when(ev.b)],
-      ['gauge','Lasts', ev.hours + (ev.hours===1?' hour':' hours')],
+      ['gauge','Lasts', t(ev.hours===1 ? '{n} hour' : '{n} hours', {n: ev.hours})],
       ['drop','Total rain', rainU(ev.rain)],
       ['flake','Total snow', snowU(ev.snow)],
       ['bucket','All precip (water)', rainU(ev.water)],
       ['gust','Strongest gusts', spdU(ev.gust)],
       ['cloud','Heaviest hour', rainU(ev.peak)]
-    ]) + (big.length>1 ? `<div class="note">Another storm follows: ${esc(big[1].kind.toLowerCase())} starting ${when(big[1].a)}.</div>` : '');
+    ]) + (big.length>1 ? `<div class="note">${esc(t('Another storm follows: {kind} starting {when}.', {kind: t(big[1].kind), when: when(big[1].a)}))}</div>` : '');
     drawTimeline(ev);
   }
   renderAlerts();
@@ -881,12 +899,12 @@ function drawTimeline(ev){
     if(sn>0) bars += `<rect x="${x+1}" y="${H-pad-(rn+sn)*hr}" width="${Math.max(1,bw-2)}" height="${sn*hr}" fill="#d9ccff" stroke="#4a2e22" stroke-width="1"/>`;
     const t = new Date(h.time[k]);
     const step = n<=12 ? 2 : n<=36 ? 6 : 12;
-    if(i % step === 0) labels += `<text x="${x}" y="${H-6}" font-size="11" fill="#8a6a5c">${t.toLocaleString('en-US',{weekday:n>12?'short':undefined,hour:'numeric'})}</text>`;
+    if(i % step === 0) labels += `<text x="${x}" y="${H-6}" font-size="11" fill="#8a6a5c">${t.toLocaleString(LOC(),{weekday:n>12?'short':undefined,hour:'numeric'})}</text>`;
   });
-  $('stimeline').innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="tl" role="img" aria-label="Hourly rain and snow during the storm">
+  $('stimeline').innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="tl" role="img" aria-label="${t('Hourly rain and snow during the storm')}">
     <line x1="${pad}" y1="${H-pad}" x2="${W-pad}" y2="${H-pad}" stroke="#4a2e22" stroke-width="2"/>${bars}${labels}
-    <text x="${pad}" y="14" font-size="11" fill="#8a6a5c">Heaviest hour: ${rainU(max)}</text></svg>
-    <div class="legend"><span><i style="background:#7cc4ff"></i>Rain</span><span><i style="background:#d9ccff"></i>Snow (as water)</span></div>`;
+    <text x="${pad}" y="14" font-size="11" fill="#8a6a5c">${t('Heaviest hour')}: ${rainU(max)}</text></svg>
+    <div class="legend"><span><i style="background:#7cc4ff"></i>${t('Rain')}</span><span><i style="background:#d9ccff"></i>${t('Snow (as water)')}</span></div>`;
 }
 async function loadAlerts(p){
   alerts = null; renderAlerts();
@@ -899,11 +917,11 @@ async function loadAlerts(p){
 }
 function renderAlerts(){
   const box = $('salerts');
-  if(alerts===null){ box.innerHTML = '<div class="note">Checking NWS alerts...</div>'; return; }
-  if(alerts==='err'){ box.innerHTML = '<div class="note">Could not reach weather.gov for alerts right now.</div>'; return; }
-  if(!alerts.length){ box.innerHTML = '<div class="row">'+icon('sun')+'<span class="k">No active NWS alerts here.</span></div>'; return; }
+  if(alerts===null){ box.innerHTML = `<div class="note">${t('Checking NWS alerts...')}</div>`; return; }
+  if(alerts==='err'){ box.innerHTML = `<div class="note">${t('Could not reach weather.gov for alerts right now.')}</div>`; return; }
+  if(!alerts.length){ box.innerHTML = '<div class="row">'+icon('sun')+'<span class="k">'+t('No active NWS alerts here.')+'</span></div>'; return; }
   box.innerHTML = alerts.map(a=>`<details class="alert-card ${/warning/i.test(a.event)?'warn':''}">
-    <summary><b>${esc(a.event)}</b><span>${a.ends||a.expires ? 'until '+new Date(a.ends||a.expires).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}) : ''}</span></summary>
+    <summary><b>${esc(a.event)}</b><span>${a.ends||a.expires ? t('until {time}', {time: new Date(a.ends||a.expires).toLocaleString(LOC(),{weekday:'short',hour:'numeric',minute:'2-digit'})}) : ''}</span></summary>
     <p>${esc(a.headline||'')}</p><p class="note">${esc(a.description||'').replace(/\n\n/g,'<br><br>')}</p></details>`).join('');
 }
 
@@ -921,7 +939,7 @@ function focusMaps(p){
 // ---- places ----
 async function geocode(q){
   const zip = /^\d{5}$/.test(q.trim());
-  const u = 'https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&countryCode=US&name=' + encodeURIComponent(zip ? q.trim() : q.split(',')[0].trim());
+  const u = `https://geocoding-api.open-meteo.com/v1/search?count=10&language=${['en','de','fr','es','it','pt'].includes(LANG)?LANG:'en'}&countryCode=US&name=` + encodeURIComponent(zip ? q.trim() : q.split(',')[0].trim());
   const j = await (await fetch(u)).json();
   if(!j.results?.length) throw new Error('Place not found');
   const st = q.includes(',') ? q.split(',')[1].trim().toLowerCase() : '';
@@ -936,8 +954,8 @@ let current = null, wx = null;
 
 async function showPlace(p){
   current = p; wx = null;
-  $('wmood').textContent = $('dmood').textContent = $('smood').textContent = 'Checking the sky...';
-  document.querySelectorAll('.place').forEach(el=>el.textContent = p.name);
+  $('wmood').textContent = $('dmood').textContent = $('smood').textContent = t('Checking the sky...');
+  document.querySelectorAll('.place').forEach(el=>el.textContent = t(p.name));
   placePin(p); placeRainPin(p);
   focusMaps(p);
   loadRainSpot(p); loadAlerts(p); loadDroughtSpot(p);
@@ -955,7 +973,7 @@ async function showPlace(p){
     renderStorm();
     try{ localStorage.setItem('db-last', JSON.stringify(p)); }catch(e){}
   }catch(e){
-    $('wmood').innerHTML = $('dmood').innerHTML = '<span class="err">Weather failed to load. Try again.</span>';
+    $('wmood').innerHTML = $('dmood').innerHTML = `<span class="err">${t('Weather failed to load. Try again.')}</span>`;
   }
 }
 
@@ -968,10 +986,10 @@ function renderWeather(){
   $('logo').src = 'art/sprites/' + girl + '.png';
   document.body.dataset.sky = skyFor(c);
 
-  $('wmood').textContent = msg;
+  $('wmood').textContent = t(msg);
   $('temp').innerHTML = tU(c.temperature_2m) + `<small>${degU()}</small>`;
-  $('cond').textContent = WMO[c.weather_code] || '';
-  $('feels').textContent = `Feels like ${tU(c.apparent_temperature)}°  ·  H ${tU(d.temperature_2m_max[T])}°  L ${tU(d.temperature_2m_min[T])}°`;
+  $('cond').textContent = t(WMO[c.weather_code] || '');
+  $('feels').textContent = t('Feels like {f}°  ·  H {h}°  L {l}°', {f: tU(c.apparent_temperature), h: tU(d.temperature_2m_max[T]), l: tU(d.temperature_2m_min[T])});
   $('wstats').innerHTML = rows([
     ['wind','Wind', `${spdU(c.wind_speed_10m)} ${compass(c.wind_direction_10m)}`],
     ['gust','Gusts', spdU(c.wind_gusts_10m)],
@@ -979,7 +997,7 @@ function renderWeather(){
     ['thermo','Dew point', tU(c.dew_point_2m)+'°'],
     ['cloud','Clouds', c.cloud_cover+'%'],
     ['gauge','Pressure', presU(c.pressure_msl)],
-    ['eye','Visibility', c.visibility==null?'n/a':distU(c.visibility)]
+    ['eye','Visibility', c.visibility==null?t('n/a'):distU(c.visibility)]
   ]);
   const uv = d.uv_index_max[T] ?? 0;
   $('tiles').innerHTML = [
@@ -989,7 +1007,7 @@ function renderWeather(){
     ['wind','MAX WIND', spdU(d.wind_speed_10m_max[T])],
     ['rise','SUNRISE', clock(d.sunrise[T])],
     ['moon','SUNSET', clock(d.sunset[T])]
-  ].map(([ic,k,v])=>`<div class="tile">${icon(ic)}<div><b>${k}</b><span>${v}</span></div></div>`).join('');
+  ].map(([ic,k,v])=>`<div class="tile">${icon(ic)}<div><b>${t(k)}</b><span>${v}</span></div></div>`).join('');
 
   // rain (water) and snow amounts for a tile; always shows precip on day tiles
   function amtLine(p, sn, always){
@@ -1003,15 +1021,15 @@ function renderWeather(){
   let start = h.time.findIndex(t=>t.slice(0,13)===nowHour); if(start<0) start = 0;
   $('hours').innerHTML = h.time.slice(start, start+24).map((t,i)=>{
     const k = start+i, pop = h.precipitation_probability[k] ?? 0;
-    const label = i===0 ? 'NOW' : new Date(t).toLocaleTimeString('en-US',{hour:'numeric'}).replace(' ','');
-    const cd = h.weather_code[k], name = WMO[cd]||'';
-    return `<div class="hour${i===0?' now':''}" title="${esc(name)}"><b>${label}</b><img src="art/sprites/${cloudIcon(cd, h.is_day[k], h.temperature_2m[k])}.png" alt="${esc(name)}"><div class="t">${tU(h.temperature_2m[k])}°</div><div class="bar" title="${pop}% rain"><i style="width:${pop}%"></i></div><div class="pop">${pop}%</div>${amtLine(h.precipitation[k], h.snowfall[k])}</div>`;
+    const label = i===0 ? tr('NOW') : hourLabel(t);
+    const cd = h.weather_code[k], name = tr(WMO[cd]||'');
+    return `<div class="hour${i===0?' now':''}" title="${esc(name)}"><b>${label}</b><img src="art/sprites/${cloudIcon(cd, h.is_day[k], h.temperature_2m[k])}.png" alt="${esc(name)}"><div class="t">${tU(h.temperature_2m[k])}°</div><div class="bar" title="${tr('{n}% rain', {n: pop})}"><i style="width:${pop}%"></i></div><div class="pop">${pop}%</div>${amtLine(h.precipitation[k], h.snowfall[k])}</div>`;
   }).join('');
 
   $('days').innerHTML = d.time.slice(T).map((t,i)=>{
-    const k = i+T, day = i===0 ? 'TODAY' : new Date(t+'T12:00').toLocaleDateString('en-US',{weekday:'short'}).toUpperCase();
-    const cd = d.weather_code[k], name = WMO[cd]||'';
-    return `<div class="day${i===0?' today':''}"><b>${day}</b><img src="art/sprites/${cloudIcon(cd, 1, d.temperature_2m_max[k])}.png" alt="${esc(name)}"><div class="c">${esc(name)}</div><span class="hi">${tU(d.temperature_2m_max[k])}°</span> / <span class="lo">${tU(d.temperature_2m_min[k])}°</span><div class="pop">${d.precipitation_probability_max[k] ?? 0}% chance</div>${amtLine(d.precipitation_sum[k], d.snowfall_sum[k], true)}</div>`;
+    const k = i+T, day = i===0 ? tr('TODAY') : new Date(t+'T12:00').toLocaleDateString(LOC(),{weekday:'short'}).toLocaleUpperCase(LOC());
+    const cd = d.weather_code[k], name = tr(WMO[cd]||'');
+    return `<div class="day${i===0?' today':''}"><b>${day}</b><img src="art/sprites/${cloudIcon(cd, 1, d.temperature_2m_max[k])}.png" alt="${esc(name)}"><div class="c">${esc(name)}</div><span class="hi">${tU(d.temperature_2m_max[k])}°</span> / <span class="lo">${tU(d.temperature_2m_min[k])}°</span><div class="pop">${tr('{n}% chance', {n: d.precipitation_probability_max[k] ?? 0})}</div>${amtLine(d.precipitation_sum[k], d.snowfall_sum[k], true)}</div>`;
   }).join('');
 }
 
@@ -1024,15 +1042,15 @@ function renderDrought(){
   // exact point lookup first; the drawn (simplified) map is the fallback
   const lvl = droughtSpot && !droughtSpot.err ? droughtSpot.lvl : droughtAt(current.lon, current.lat);
   const failed = lvl==null && (droughtState==='error' || (droughtSpot && droughtSpot.err && droughtState!=='loading'));
-  const dmLabel = lvl!=null ? `<span class="dm" style="background:${DM[lvl+1].c};${lvl>=3?'color:#fff':''}">${esc(DM[lvl+1].n)}</span>`
-    : failed ? '<button type="button" class="retry">Try again</button>' : 'Loading...';
+  const dmLabel = lvl!=null ? `<span class="dm" style="background:${DM[lvl+1].c};${lvl>=3?'color:#fff':''}">${esc(t(DM[lvl+1].n))}</span>`
+    : failed ? `<button type="button" class="retry">${t('Try again')}</button>` : t('Loading...');
   $('dstats').innerHTML = rows([
     ['cactus','Drought level', dmLabel],
     ['drop','Rain, last 30 days', rainU(past)],
-    ['sprout','Topsoil moisture', soil==null?'n/a':soil.toFixed(2)+' m³/m³'+(soil<0.15?' (dry)':soil>0.3?' (wet)':'')],
+    ['sprout','Topsoil moisture', soil==null?t('n/a'):soil.toFixed(2)+' m³/m³'+(soil<0.15?' '+t('(dry)'):soil>0.3?' '+t('(wet)'):'')],
     ['umbrella','Rain next 7 days', rainU(d.precipitation_sum.slice(30).reduce((a,b)=>a+(b||0),0))]
   ]);
-  $('dmood').textContent = lvl!=null ? DM[lvl+1].mood : failed ? 'The drought map is not answering. Tap Try again.' : 'Checking the drought map...';
+  $('dmood').textContent = t(lvl!=null ? DM[lvl+1].mood : failed ? 'The drought map is not answering. Tap Try again.' : 'Checking the drought map...');
   // Girl and Nimbus Nib both get worse as drought gets worse
   const step = lvl==null||lvl<0 ? 0 : lvl<2 ? 1 : lvl<3 ? 2 : 3;   // none / D0-D1 / D2 / D3-D4
   setMascot('sprite-d', 'girl-drought-' + ['watering','sweaty','empty','collapsed'][step], 'nimbus-nib-' + ['happy','rain','dizzy','flat'][step]);
@@ -1042,13 +1060,13 @@ $('f').addEventListener('submit', async e=>{
   e.preventDefault();
   const q = $('q').value.trim(); if(!q) return;
   try{ showPlace(await geocode(q)); }
-  catch(err){ $('wmood').innerHTML = $('dmood').innerHTML = '<span class="err">Couldn\'t find that place.</span>'; }
+  catch(err){ $('wmood').innerHTML = $('dmood').innerHTML = `<span class="err">${t("Couldn't find that place.")}</span>`; }
 });
 $('me').addEventListener('click', ()=>{
-  if(!navigator.geolocation){ $('wmood').textContent='Location not available.'; return; }
+  if(!navigator.geolocation){ $('wmood').textContent=t('Location not available.'); return; }
   navigator.geolocation.getCurrentPosition(
     pos=>showPlace({lat:pos.coords.latitude, lon:pos.coords.longitude, name:'Your location'}),
-    ()=>{ $('wmood').textContent = $('dmood').textContent = 'Location blocked. Type a city instead.'; });
+    ()=>{ $('wmood').textContent = $('dmood').textContent = t('Location blocked. Type a city instead.'); });
 });
 
 let start = {lat:30.2672, lon:-97.7431, name:'Austin, Texas'};
@@ -1057,7 +1075,20 @@ try{ const s = JSON.parse(localStorage.getItem('db-last')); if(s && s.lat) start
 window._weatherMood = c => { const m = weatherMood(c); return [girlFor(m[0], c), m[0], m[1]]; }; // handy for checking mascot picks in the console
 showPlace(start);
 loadMap().then(renderDrought);
-loadRainMap().catch(()=>{ $('rainnote').innerHTML = '<span class="err">Map failed to load.</span>'; });
+loadRainMap().catch(()=>{ $('rainnote').innerHTML = `<span class="err">${t('Map failed to load.')}</span>`; });
+
+// Language: auto from the device, or picked in the menu (remembered on this device)
+$('lang').innerHTML = LANGS.map(([c,n])=>`<option value="${c}">${n}</option>`).join('');
+$('lang').value = LANG;
+$('lang').onchange = ()=>{
+  setLang($('lang').value);
+  applyStatic(); buildLegend(); paintMapNote(); rainLegend();
+  if(rainImg && $('rainnote').textContent && !/\.\.\./.test($('rainnote').textContent)) $('rainnote').textContent = t(RAIN[rainMode].label) + ' ' + t('Scroll or pinch to zoom.');
+  if(current) document.querySelectorAll('.place').forEach(el=>el.textContent = t(current.name));
+  if(wx){ renderWeather(); renderDrought(); renderStorm(); }
+  renderRain(); renderAlerts();
+};
+applyStatic();
 
 // °F / °C toggle, remembered on this device
 function paintUnits(){ $('units').textContent = metric ? '°C' : '°F'; }
