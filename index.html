@@ -167,6 +167,10 @@ button.units{background:var(--pink2)}
 /* Japanese and Korean: the pixel font has no kana/hangul, so use a rounded system font at a readable size */
 :lang(ja) :is(h2,button,select,.tile b,.stormname,.dm), :lang(ko) :is(h2,button,select,.tile b,.stormname,.dm){font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Apple SD Gothic Neo","Noto Sans JP","Noto Sans KR",system-ui,sans-serif;font-weight:800;letter-spacing:0}
 :lang(ja) h2, :lang(ko) h2{font-size:14px}
+/* Romanian: the pixel font has no ă, ș, ț, so labels use the rounded font instead */
+:lang(ro) :is(h2,button,select,.tile b,.stormname,.dm){font-family:"Nunito",ui-rounded,sans-serif;font-weight:900;letter-spacing:.3px}
+:lang(ro) h2{font-size:13px} :lang(ro) button, :lang(ro) select{font-size:13px} :lang(ro) .tile b{font-size:11px} :lang(ro) .stormname{font-size:19px} :lang(ro) .dm{font-size:12px}
+@media(max-width:520px){:lang(ro) .tabs button{font-size:11px}}
 :lang(ja) button, :lang(ko) button, :lang(ja) select, :lang(ko) select{font-size:14px}
 :lang(ja) .tabs button, :lang(ko) .tabs button{font-size:14px}
 :lang(ja) .tile b, :lang(ko) .tile b{font-size:12px}
@@ -1571,7 +1575,7 @@ $('me').addEventListener('click', ()=>{
       // Find the country and town so regional warnings and units work (BigDataCloud's free client-side lookup)
       let place = {lat, lon, name:'Your location'};
       try{
-        const j = await fetchJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&localityLanguage=${['ja','ko','de','fr','es','pt','it'].includes(LANG)?LANG:'en'}`, 10000, 2);
+        const j = await fetchJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&localityLanguage=${['ja','ko','de','fr','es','pt','it','ro'].includes(LANG)?LANG:'en'}`, 10000, 2);
         const cc = (j.countryCode||'').toUpperCase(), admins = (j.localityInfo?.administrative||[]).map(a=>a.name).reverse();
         const town = j.city || j.locality;
         place = {lat, lon, cc, areas: [town, ...admins].filter(Boolean), name: [town, j.principalSubdivision, cc && cc!=='US' ? j.countryName : ''].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ') || 'Your location'};
