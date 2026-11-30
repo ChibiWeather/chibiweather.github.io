@@ -58,7 +58,7 @@ h1{font-size:clamp(18px,3.4vw,30px);margin:0;color:var(--head);letter-spacing:1p
 h2{position:absolute;top:-15px;left:14px;margin:0;font-size:10px;line-height:1;color:#fff;background:var(--pink);
   border:3px solid var(--edge);border-radius:999px;padding:6px 12px 5px;box-shadow:0 3px 0 rgba(74,46,34,.3)}
 .grid{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);align-items:start}
-@media(max-width:520px){.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.tabs button{font-size:8px;padding:11px 2px;border-radius:12px}.tabs button.alert:after{margin-left:2px;padding:1px 3px;font-size:7px}.buddy{flex-direction:column;align-items:flex-start}.bubble:before{display:none}h1{font-size:17px}.sub{font-size:16px}header .logo{width:60px;height:60px}}
+@media(max-width:520px){.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.tabs button{font-size:8px;padding:11px 2px;border-radius:12px}.tabs button.alert:after{margin-left:2px;padding:1px 3px;font-size:7px}.buddy{flex-direction:column;align-items:flex-start}.bubble:before{display:none}h1{font-size:17px}.sub{font-size:16px}header .logo{width:60px;height:60px}}
 @media(min-width:880px){.grid{grid-template-columns:minmax(0,350px) minmax(0,1fr)}}
 .stack{display:grid;gap:18px;align-content:start}
 
@@ -203,6 +203,7 @@ a{color:#3d7fc4}
     <button type="button" role="tab" data-page="drought" aria-selected="false" data-t="DROUGHT">DROUGHT</button>
     <button type="button" role="tab" data-page="rain" aria-selected="false" data-t="RAINFALL">RAINFALL</button>
     <button type="button" role="tab" data-page="storm" aria-selected="false" data-t="STORM">STORM</button>
+    <button type="button" role="tab" data-page="sleep" aria-selected="false" data-t="SLEEP">SLEEP</button>
   </div>
 
   <!-- ===== WEATHER PAGE ===== -->
@@ -280,10 +281,6 @@ a{color:#3d7fc4}
       </div>
       <div class="stack">
         <div class="box">
-          <h2 data-t="TONIGHT + TOMORROW">TONIGHT + TOMORROW</h2>
-          <div id="stonight"></div>
-        </div>
-        <div class="box">
           <h2 data-t="STORM TIMELINE">STORM TIMELINE</h2>
           <div id="stimeline"></div>
         </div>
@@ -291,6 +288,30 @@ a{color:#3d7fc4}
           <h2 data-t="WEATHER ALERTS">WEATHER ALERTS</h2>
           <div id="salerts"></div>
           <div class="note" id="alertnote" data-t-html="Official watches and warnings from {link}. Tap one to read it.">Official watches and warnings from <a href="https://www.weather.gov/" target="_blank" rel="noopener">weather.gov</a>. Tap one to read it.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== SLEEP PAGE ===== -->
+  <section class="page" id="page-sleep" hidden>
+    <div class="grid">
+      <div class="box">
+        <h2 data-t="SLEEP CHECK">SLEEP CHECK</h2>
+        <div class="buddy">
+          <div class="sprite" id="sprite-z"></div>
+          <div class="bubble"><div class="mood" id="zmood" data-t="Pick a place to start.">Pick a place to start.</div><div class="place"></div></div>
+        </div>
+        <div id="zstats" style="margin-top:18px"></div>
+      </div>
+      <div class="stack">
+        <div class="box">
+          <h2 data-t="TONIGHT + TOMORROW">TONIGHT + TOMORROW</h2>
+          <div id="stonight"></div>
+        </div>
+        <div class="box">
+          <h2 data-t="MUGGY OR DRY?">MUGGY OR DRY?</h2>
+          <div id="zair"></div>
         </div>
       </div>
     </div>
@@ -430,7 +451,7 @@ function showPage(name){
   try{ localStorage.setItem('db-tab', name); }catch(e){}
 }
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
-try{ const t = location.hash==='#drought' ? 'drought' : location.hash==='#rain' ? 'rain' : location.hash==='#storm' ? 'storm' : location.hash==='#weather' ? 'weather' : localStorage.getItem('db-tab'); if(t==='drought' || t==='rain' || t==='storm') showPage(t); }catch(e){}
+try{ const t = location.hash==='#drought' ? 'drought' : location.hash==='#rain' ? 'rain' : location.hash==='#storm' ? 'storm' : location.hash==='#sleep' ? 'sleep' : location.hash==='#weather' ? 'weather' : localStorage.getItem('db-tab'); if(['drought','rain','storm','sleep'].includes(t)) showPage(t); }catch(e){}
 
 // ---- mascots ----
 // Art from Keith, cut to 80px with a light pixel pass: art/sprites/<character>-<pose>.png
@@ -799,6 +820,7 @@ function rainMascot(v){
   $('rmood').textContent = t(msg);
 }
 setMascot('sprite-r','girl-rain-umbrella','nimbus-nib-rain');
+setMascot('sprite-z','girl-night-wave','night-happy');
 
 // ---- STORM tab: find the next storm in the hourly forecast and total it up ----
 // A "storm" is a run of wet hours (gaps of up to 3 dry hours allowed) that adds up to
@@ -891,7 +913,7 @@ function renderStorm(){
       ['drop','Total rain, 7 days', rainU(wk.rain)],
       ['flake','Total snow, 7 days', snowU(wk.snow)],
       ['umbrella','Next wet spell', light ? `${when(light.a)}, ${rainU(light.water)}` : t('None')],
-    ]) + `<div class="note">${t('A storm here means 0.5 in of rain, 2 in of snow, thunder, ice, or strong wind on the way.')}</div>`;
+    ]) + `<div class="note">${t('A storm here means {rain} of rain, {snow} of snow, thunder, ice, or strong wind on the way.', {rain: rainU(0.5), snow: snowU(2)})}</div>`;
     $('stimeline').innerHTML = '<div class="calm"><img src="art/sprites/sunny-cool.png" alt=""><div>' + t('Nothing stormy in the next 7 days.') + '</div></div>';
   } else {
     $('sname').textContent = t(ev.kind).toLocaleUpperCase(LOC());
@@ -1295,6 +1317,57 @@ async function drawRadar(p){
   }catch(e){ $('rainnote').innerHTML = `<span class="err">${t('Map failed to load.')}</span>`; }
 }
 
+// ---- SLEEP tab: tonight's comfort, humidity (muggy vs dry) and what to do ----
+// Overnight window = 10 PM tonight to 7 AM tomorrow (or now to 7 AM if it's already late).
+function nightWindow(){
+  const h = wx.hourly, c = wx.current;
+  let s = h.time.findIndex(x=>x.slice(0,13)===c.time.slice(0,13)); if(s<0) s = 0;
+  const hr = Number(c.time.slice(11,13));
+  let a = s, b;
+  if(hr < 5){ b = s + (7 - hr); }                       // after midnight: until 7 AM today
+  else { a = s + Math.max(0, 22 - hr); b = s + (24 - hr) + 7; }   // 10 PM tonight .. 7 AM tomorrow
+  return [a, Math.min(b, h.time.length-1)];
+}
+// How the air feels, from the overnight dew point (°F) and humidity (%)
+function airFeel(dew, rh){
+  if(rh < 25) return {k:'Very dry', tip:'Very dry air tonight. Run a humidifier, keep water by the bed, and use lip balm and lotion.', g:'girl-night-wave', c:'night-happy', mood:'Dry air tonight. Water by the bed!'};
+  if(rh < 35) return {k:'Dry', tip:'Dry air tonight. A humidifier or a bowl of water near the heater helps, and keep a glass of water by the bed.', g:'girl-night-wave', c:'night-happy', mood:'Dry air tonight. Water by the bed!'};
+  if(dew < 55) return {k:'Comfortable', tip:'Comfortable air. Easy breathing, easy sleeping.', g:'girl-night-asleep', c:'night-asleep', mood:'Great sleeping weather tonight!'};
+  if(dew < 60) return {k:'A little humid', tip:'A little humid. A light blanket is plenty.', g:'girl-night-yawn', c:'night-sleepy', mood:'Nice night for sleeping.'};
+  if(dew < 65) return {k:'Sticky', tip:'Sticky night. Light sheets and a fan help a lot.', g:'girl-night-tired', c:'night-wince', mood:'A bit sticky tonight.'};
+  if(dew < 70) return {k:'Muggy', tip:'Muggy night! Fan on, light sheets, and a cool shower before bed.', g:'girl-night-tired', c:'night-wince', mood:'Muggy night ahead. Fan on!'};
+  return {k:'Very muggy', tip:'Very muggy, heavy air. Use AC or a fan, wear light pajamas, and drink water.', g:'girl-night-tired', c:'night-wince', mood:'Hot and muggy night. Stay cool!'};
+}
+function renderSleep(){
+  if(!wx || !current) return;
+  const h = wx.hourly, d = wx.daily, T = 30;
+  const [a, b] = nightWindow();
+  const avg = arr => { const v = arr.slice(a, b+1).filter(x=>x!=null); return v.length ? v.reduce((m,x)=>m+x,0)/v.length : null; };
+  const temps = h.temperature_2m.slice(a, b+1), low = Math.min(...temps);
+  const bedK = h.time.findIndex((x,i)=>i>=a && x.slice(11,13)==='22'); const bed = h.temperature_2m[bedK>=0 ? bedK : a];
+  const rh = avg(h.relative_humidity_2m), dew = avg(h.dew_point_2m), wind = avg(h.wind_speed_10m);
+  const pop = Math.max(0, ...h.precipitation_probability.slice(a, b+1).map(x=>x||0));
+  const f = airFeel(dew, rh);
+  // the cold side wins over "comfortable"
+  let mood = f.mood, g = f.g, c = f.c;
+  if(low < 32){ mood = 'Freezing night. Extra blankets!'; g = 'girl-snow-shiver'; c = 'snow-wince'; }
+  else if(low < 45 && f.k === 'Comfortable'){ mood = 'Chilly night. Cozy blankets on!'; g = 'girl-night-yawn'; c = 'night-sleepy'; }
+  setMascot('sprite-z', g, c);
+  $('zmood').textContent = t(mood);
+  $('zstats').innerHTML = rows([
+    ['moon', 'Bedtime (10 PM)', `${tU(bed)}${degU()}`],
+    ['thermo', 'Low tonight', `${tU(low)}${degU()}`],
+    ['drop', 'Humidity overnight', rh==null ? t('n/a') : Math.round(rh)+'%'],
+    ['cloud', 'Dew point overnight', dew==null ? t('n/a') : tU(dew)+'°'],
+    ['gauge', 'Air feels', `<span class="dm" style="background:${({'Very dry':'#f2df8c','Dry':'#f6e9b8','Comfortable':'#bfe8c4','A little humid':'#cfe9f7','Sticky':'#ffd39a','Muggy':'#ffb38a','Very muggy':'#ff8a8a'})[f.k]}">${esc(t(f.k))}</span>`],
+    ['wind', 'Wind overnight', spdU(wind||0)],
+    ['umbrella', 'Rain chance overnight', pop+'%'],
+    ['rise', 'Sunrise tomorrow', clock(d.sunrise[T+1])]
+  ]);
+  $('zair').innerHTML = `<div class="quip ${rh!=null && rh<35 ? '' : 'cold'}"><img src="art/sprites/${f.c}.png" alt=""><span>${esc(t(f.tip))}</span></div>`
+    + `<div class="note">${esc(t('Muggy means the air holds lots of water, so sweat can’t dry and you feel sticky. Dry air pulls water from your skin, nose and throat. The dew point tells it best: under {a} feels comfortable, over {b} feels muggy.', {a: tU(55)+degU(), b: tU(65)+degU()}))}</div>`;
+}
+
 // ---- places ----
 async function geocode(q){
   const zip = /^\d{5}$/.test(q.trim());   // a 5-digit number is treated as a US ZIP code
@@ -1321,7 +1394,7 @@ async function showPlace(p){
   // units switch to match the place shown; the °F/°C button still flips it by hand
   const ucc = p.cc || (inUS(p) ? 'US' : '');
   if(ucc){ metric = !F_COUNTRIES.includes(ucc); paintUnits(); }
-  $('wmood').textContent = $('dmood').textContent = $('smood').textContent = t('Checking the sky...');
+  $('wmood').textContent = $('dmood').textContent = $('smood').textContent = $('zmood').textContent = t('Checking the sky...');
   document.querySelectorAll('.place').forEach(el=>el.textContent = t(p.name));
   setWorldMode(!inUS(p));
   if(!WORLD){
@@ -1334,7 +1407,7 @@ async function showPlace(p){
   }
   const u = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}`+
     '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,pressure_msl,cloud_cover,visibility,is_day'+
-    '&hourly=temperature_2m,weather_code,precipitation_probability,is_day,precipitation,rain,showers,snowfall,wind_gusts_10m,soil_moisture_0_to_1cm'+
+    '&hourly=temperature_2m,weather_code,precipitation_probability,is_day,precipitation,rain,showers,snowfall,wind_gusts_10m,wind_speed_10m,relative_humidity_2m,dew_point_2m,soil_moisture_0_to_1cm'+
     '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,uv_index_max,sunrise,sunset'+
     '&past_days=30&forecast_days=7&timezone=auto'+
     '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch';
@@ -1348,6 +1421,7 @@ async function showPlace(p){
     renderDrought();
     renderStorm();
     renderRain();
+    renderSleep();
     try{ localStorage.setItem('db-last', JSON.stringify(p)); }catch(e){}
   }catch(e){
     if(current !== p) return;
@@ -1493,7 +1567,7 @@ $('lang').onchange = ()=>{
   applyStatic(); if(WORLD){ paintWorldNotes(); paintWorldRain(); $('dmaptitle').textContent = t('SOIL MOISTURE MAP'); } else { buildLegend(); paintMapNote(); rainLegend(); }
   if(rainImg && $('rainnote').textContent && !/\.\.\./.test($('rainnote').textContent)) $('rainnote').textContent = t(RAIN[rainMode].label) + ' ' + t('Scroll or pinch to zoom.');
   if(current) document.querySelectorAll('.place').forEach(el=>el.textContent = t(current.name));
-  if(wx){ renderWeather(); renderDrought(); renderStorm(); }
+  if(wx){ renderWeather(); renderDrought(); renderStorm(); renderSleep(); }
   renderRain(); renderAlerts();
 };
 applyStatic();
@@ -1504,7 +1578,7 @@ paintUnits();
 $('units').onclick = ()=>{
   metric = !metric; paintUnits();
   try{ localStorage.setItem('db-units', metric ? 'c' : 'f'); }catch(e){}
-  if(wx){ renderWeather(); renderDrought(); renderStorm(); }
+  if(wx){ renderWeather(); renderDrought(); renderStorm(); renderSleep(); }
   renderRain();
 };
 }
