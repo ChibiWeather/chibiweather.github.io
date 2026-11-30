@@ -128,13 +128,14 @@ button.alt{background:var(--blue)}
 
 /* drought */
 .dm{display:inline-block;padding:4px 10px;border:3px solid var(--edge);border-radius:999px;color:var(--ink);font-family:"Press Start 2P",monospace;font-size:9px}
-#map,#rmap{width:100%;aspect-ratio:1.6;background:#dff1ff;border:4px solid var(--edge);border-radius:14px;display:block;cursor:grab;touch-action:none}
-#map:active,#rmap:active{cursor:grabbing}
-#map path,#rmap path{vector-effect:non-scaling-stroke}
-#map path.st,#rmap path.st{fill:none;stroke:#9c8576;stroke-width:1}
-#map path.co,#rmap path.co{fill:none;stroke:#c7b3a6;stroke-width:.5;opacity:.8}
-#map path.nation,#rmap path.nation{fill:#fbf5ea;stroke:var(--edge);stroke-width:1.5}
-#map circle,#rmap circle{fill:var(--pink);stroke:var(--edge);stroke-width:3;vector-effect:non-scaling-stroke}
+#map,#rmap,#wmap,#wrmap{width:100%;aspect-ratio:1.6;background:#dff1ff;border:4px solid var(--edge);border-radius:14px;display:block;cursor:grab;touch-action:none}
+#map:active,#rmap:active,#wmap:active,#wrmap:active{cursor:grabbing}
+#map path,#rmap path,#wmap path,#wrmap path{vector-effect:non-scaling-stroke}
+#map path.st,#rmap path.st,#wmap path.st,#wrmap path.st{fill:none;stroke:#9c8576;stroke-width:1}
+#map path.co,#rmap path.co,#wmap path.co,#wrmap path.co{fill:none;stroke:#c7b3a6;stroke-width:.5;opacity:.8}
+#map path.nation,#rmap path.nation,#wmap path.nation,#wrmap path.nation{fill:#fbf5ea;stroke:var(--edge);stroke-width:1.5}
+#map circle,#rmap circle,#wmap circle,#wrmap circle{fill:var(--pink);stroke:var(--edge);stroke-width:3;vector-effect:non-scaling-stroke}
+#wmap path.coast,#wrmap path.coast{fill:none;stroke:var(--edge);stroke-width:1.4;vector-effect:non-scaling-stroke}
 .mapwrap{position:relative}
 .zoombtns{position:absolute;top:10px;right:10px;display:flex;flex-direction:column;gap:8px}
 .zoombtns button{width:42px;height:42px;padding:0;font-size:14px;border-radius:12px}
@@ -247,9 +248,10 @@ a{color:#3d7fc4}
         <div id="dstats" style="margin-top:18px"></div>
       </div>
       <div class="box">
-        <h2 data-t="US DROUGHT MAP">US DROUGHT MAP</h2>
+        <h2 id="dmaptitle" data-t="US DROUGHT MAP">US DROUGHT MAP</h2>
         <div class="mapwrap">
           <svg id="map" viewBox="0 0 960 600" role="img" aria-label="US Drought Monitor map" data-t-aria-label="US Drought Monitor map"></svg>
+          <svg id="wmap" viewBox="0 0 960 600" role="img" aria-label="Soil moisture map" data-t-aria-label="Soil moisture map" style="display:none"></svg>
           <div class="zoombtns">
             <button type="button" id="zin" aria-label="Zoom in" data-t-aria-label="Zoom in">+</button>
             <button type="button" id="zout" aria-label="Zoom out" data-t-aria-label="Zoom out">-</button>
@@ -286,9 +288,9 @@ a{color:#3d7fc4}
           <div id="stimeline"></div>
         </div>
         <div class="box">
-          <h2 data-t="NWS ALERTS">NWS ALERTS</h2>
+          <h2 data-t="WEATHER ALERTS">WEATHER ALERTS</h2>
           <div id="salerts"></div>
-          <div class="note" data-t-html="Official watches and warnings from {link}. Tap one to read it.">Official watches and warnings from <a href="https://www.weather.gov/" target="_blank" rel="noopener">weather.gov</a>. Tap one to read it.</div>
+          <div class="note" id="alertnote" data-t-html="Official watches and warnings from {link}. Tap one to read it.">Official watches and warnings from <a href="https://www.weather.gov/" target="_blank" rel="noopener">weather.gov</a>. Tap one to read it.</div>
         </div>
       </div>
     </div>
@@ -313,6 +315,7 @@ a{color:#3d7fc4}
         </div>
         <div class="mapwrap">
           <svg id="rmap" viewBox="0 0 960 600" role="img" aria-label="72-hour rainfall map" data-t-aria-label="72-hour rainfall map"></svg>
+          <svg id="wrmap" viewBox="0 0 960 600" role="img" aria-label="72-hour rainfall map" data-t-aria-label="72-hour rainfall map" style="display:none"></svg>
           <div class="zoombtns">
             <button type="button" id="rzin" aria-label="Zoom in" data-t-aria-label="Zoom in">+</button>
             <button type="button" id="rzout" aria-label="Zoom out" data-t-aria-label="Zoom out">-</button>
@@ -403,7 +406,7 @@ const compass = deg => t('dir:'+['N','NE','E','SE','S','SW','W','NW'][Math.round
 const clock = iso => new Date(iso).toLocaleTimeString(LOC(),{hour:'numeric',minute:'2-digit'});
 // ---- units (data comes in °F / mph / inches; converted for display) ----
 let metric = false;
-try{ metric = localStorage.getItem('db-units')==='c'; }catch(e){}
+try{ const u = localStorage.getItem('db-units'); metric = u ? u==='c' : !/^en(-US)?$/i.test(navigator.language || 'en-US'); }catch(e){}
 const tU   = f => Math.round(metric ? (f-32)*5/9 : f);
 const degU = () => metric ? '°C' : '°F';
 const spdU = m => metric ? Math.round(m*1.609)+' km/h' : Math.round(m)+' mph';
@@ -414,6 +417,7 @@ const presU = h => metric ? Math.round(h)+' hPa' : (h*0.02953).toFixed(2)+' inHg
 const uvWord = u => t(u<3?'Low':u<6?'Moderate':u<8?'High':u<11?'Very high':'Extreme');
 
 const tr = t;
+let WORLD = false;   // true when the current place is outside the US (see the worldwide section)
 // short hour label for the hourly tiles: 3PM (en), 15時 (ja), 오후 3시 (ko), 15:00 (others)
 const hourLabel = iso => LANG==='en' ? new Date(iso).toLocaleTimeString(LOC(),{hour:'numeric'}).replace(' ','')
   : (LANG==='ja' || LANG==='ko') ? new Date(iso).toLocaleTimeString(LOC(),{hour:'numeric'})
@@ -530,7 +534,7 @@ const proj = d3.geoAlbersUsa().scale(1250).translate([480,300]);
 const path = d3.geoPath(proj);
 let droughtFeatures = null, pin = null;
 
-function buildLegend(){ $('legend').innerHTML = DM.slice(1).map(d=>`<span><i style="background:${d.c}"></i>${esc(t(d.n))}</span>`).join(''); }
+function buildLegend(){ if(WORLD) return; $('legend').innerHTML = DM.slice(1).map(d=>`<span><i style="background:${d.c}"></i>${esc(t(d.n))}</span>`).join(''); }
 buildLegend();
 
 // ---- drought data ----
@@ -578,7 +582,7 @@ function fixWinding(gj){
   });
   return gj;
 }
-function paintMapNote(){ if(droughtState==='ok') $('mapnote').textContent = t('Source: US Drought Monitor, map of {date} (updated weekly on Thursdays).', {date: weekLabel(droughtWeek)}); }
+function paintMapNote(){ if(droughtState==='ok' && !WORLD) $('mapnote').textContent = t('Source: US Drought Monitor, map of {date} (updated weekly on Thursdays).', {date: weekLabel(droughtWeek)}); }
 function drawDrought(gj, week){
   fixWinding(gj);
   droughtFeatures = gj.features.filter(f=>f.geometry).map(f=>({f, level: Number(f.properties.dm ?? f.properties.DM)}));
@@ -638,6 +642,7 @@ async function loadDroughtSpot(p){
 }
 document.addEventListener('click', e=>{
   if(!e.target.closest('.retry')) return;
+  if(WORLD && current){ loadWorldDrought(current); loadWorldMaps(current); return; }
   $('mapnote').textContent = t('Loading the latest US Drought Monitor map...');
   droughtState = 'loading'; renderDrought();
   loadDroughtData();
@@ -704,16 +709,17 @@ function refreshRain(){
   if(!rainImg) return;
   const t = rainT, x0 = -t.x/t.k, y0 = -t.y/t.k, x1 = (960-t.x)/t.k, y1 = (600-t.y)/t.k;
   const url = rainUrl(x0,y0,x1,y1,1440,900), id = ++rainReq, pre = new Image();
-  pre.onload = ()=>{ if(id!==rainReq) return;
+  pre.onload = ()=>{ if(id!==rainReq || WORLD) return;
     rainImg.attr('href',url).attr('x',x0).attr('y',y0).attr('width',x1-x0).attr('height',y1-y0);
     $('rainnote').textContent = tr(RAIN[rainMode].label) + ' ' + tr('Scroll or pinch to zoom.'); };
-  pre.onerror = ()=>{ if(id===rainReq) $('rainnote').innerHTML = `<span class="err">${tr('The NWS rainfall map is not answering right now.')}</span> ${tr('Try again in a bit.')}`; };
+  pre.onerror = ()=>{ if(id===rainReq && !WORLD) $('rainnote').innerHTML = `<span class="err">${tr('The NWS rainfall map is not answering right now.')}</span> ${tr('Try again in a bit.')}`; };
   pre.src = url;
 }
 async function rainLegend(){
   try{
     const m = RAIN[rainMode];
     const j = await (await fetch(`${m.svc}/legend?f=json`)).json();
+    if(WORLD) return;
     const L = j.layers.find(l=>l.layerId===m.layer);
     const items = L.legend.filter(x=>!/^(0|Less than 0\.01|Missing Data)$/.test(x.label.trim())).reverse();
     $('rlegend').innerHTML = items.map(x=>`<span><img src="data:${x.contentType};base64,${x.imageData}" alt="">${esc(x.label.replace(' (inches)',''))}</span>`).join('') + `<span class="note" style="margin:0">${t('(inches)')}</span>`;
@@ -737,6 +743,7 @@ function placeRainPin(p){
 function setRainMode(m){
   rainMode = m;
   $('rnext').setAttribute('aria-pressed', m==='next'); $('rpast').setAttribute('aria-pressed', m==='past');
+  if(WORLD){ paintWorldRain(); return; }
   $('rainnote').textContent = t('Loading...');
   refreshRain(); rainLegend();
 }
@@ -758,6 +765,17 @@ async function loadRainSpot(p){
 }
 function renderRain(){
   if(!current) return;
+  if(WORLD){
+    if(!wx){ $('rmood').textContent = t('Checking the rain gauges...'); $('rstats').innerHTML = ''; return; }
+    const h = wx.hourly, c = wx.current;
+    let s0 = h.time.findIndex(x=>x.slice(0,13)===c.time.slice(0,13)); if(s0<0) s0 = 0;
+    const sum = (a,b)=>h.precipitation.slice(Math.max(0,a), b).reduce((m,v)=>m+(v||0),0);
+    const nv = sum(s0, s0+72), pv = sum(s0-72, s0);
+    $('rstats').innerHTML = rows([['umbrella','Next 72 hours', rainU(nv)], ['bucket','Past 72 hours', rainU(pv)]])
+      + `<div class="note">${t('Totals come from Open-Meteo for your spot.')}</div>`;
+    rainMascot(nv);
+    return;
+  }
   if(!rainSpot){ $('rmood').textContent = t('Checking the rain gauges...'); $('rstats').innerHTML = ''; return; }
   const n = rainSpot.next, pa = rainSpot.past;
   const when = s => new Date(s.replace(' ','T')+'Z').toLocaleString(LOC(),{weekday:'short',hour:'numeric'});
@@ -766,7 +784,9 @@ function renderRain(){
     ['bucket','Past 72 hours', pa ? rainU(pa.v) : t('n/a')],
     ...(n?.a ? [['sun','Forecast', `${when(n.a.start_time)} - ${when(n.a.end_time)}`]] : [])
   ]) + `<div class="note">${t('Totals come from the same NWS data as the map. The forecast map shows banded amounts, so the next-72-hours number is the band your spot falls in.')}</div>`;
-  const v = n ? n.v : 0;
+  rainMascot(n ? n.v : 0);
+}
+function rainMascot(v){
   const [girl, cloud, msg] =
     v < 0.01 ? ['girl-sunny-wave','sunny-cool','No rain coming. Stay hydrated!'] :
     v < 0.5  ? ['girl-rain-umbrella','nimbus-nib-rain','A little rain on the way.'] :
@@ -856,7 +876,7 @@ function renderStorm(){
   setMascot('sprite-s', girl, cloud);
   $('smood').textContent = t(msg);
   const tab = document.querySelector('[data-page=storm]');
-  tab.classList.toggle('alert', !!ev || (alerts && alerts.length>0));
+  tab.classList.toggle('alert', !!ev || (Array.isArray(alerts) && alerts.length>0));
   const when = k => new Date(h.time[k]).toLocaleString(LOC(),{weekday:'short',hour:'numeric'});
   const d = wx.daily, wk = {rain: d.precipitation_sum.slice(30).reduce((a,b)=>a+(b||0),0) - d.snowfall_sum.slice(30).reduce((a,b)=>a+(b||0),0)/10, snow: d.snowfall_sum.slice(30).reduce((a,b)=>a+(b||0),0)};
   wk.rain = Math.max(0, wk.rain);
@@ -917,10 +937,19 @@ async function loadAlerts(p){
 }
 function renderAlerts(){
   const box = $('salerts');
+  if(WORLD){
+    $('alertnote').innerHTML = current && current.cc==='CA' ? esc(t('Official alerts from Environment Canada.')) : worldAlertNote();
+    if(alerts===null){ box.innerHTML = `<div class="note">${t('Checking alerts...')}</div>`; return; }
+    if(alerts==='err'){ box.innerHTML = `<div class="note">${t('Could not reach the alert service right now.')}</div>`; return; }
+    if(alerts==='none'){ box.innerHTML = ''; return; }
+    if(!alerts.length){ box.innerHTML = '<div class="row">'+icon('sun')+'<span class="k">'+t('No active alerts here.')+'</span></div>'; return; }
+  } else if($('alertnote').dataset.tHtml) {
+    $('alertnote').innerHTML = esc(t($('alertnote').dataset.tHtml)).replace('{link}', '<a href="https://www.weather.gov/" target="_blank" rel="noopener">weather.gov</a>');
+  }
   if(alerts===null){ box.innerHTML = `<div class="note">${t('Checking NWS alerts...')}</div>`; return; }
   if(alerts==='err'){ box.innerHTML = `<div class="note">${t('Could not reach weather.gov for alerts right now.')}</div>`; return; }
   if(!alerts.length){ box.innerHTML = '<div class="row">'+icon('sun')+'<span class="k">'+t('No active NWS alerts here.')+'</span></div>'; return; }
-  box.innerHTML = alerts.map(a=>`<details class="alert-card ${/warning/i.test(a.event)?'warn':''}">
+  box.innerHTML = alerts.map(a=>`<details class="alert-card ${/warning|avertissement/i.test(a.event)?'warn':''}">
     <summary><b>${esc(a.event)}</b><span>${a.ends||a.expires ? t('until {time}', {time: new Date(a.ends||a.expires).toLocaleString(LOC(),{weekday:'short',hour:'numeric',minute:'2-digit'})}) : ''}</span></summary>
     <p>${esc(a.headline||'')}</p><p class="note">${esc(a.description||'').replace(/\n\n/g,'<br><br>')}</p></details>`).join('');
 }
@@ -936,15 +965,206 @@ function focusMaps(p){
   rsvg.transition().duration(700).call(rzoom.transform, regionTransform(p));
 }
 
+// ---- worldwide mode: places outside the United States ----
+// The forecast (Open-Meteo) is global. The US-only sources (Drought Monitor, NWS rain maps and alerts)
+// are swapped for worldwide ones:
+//   drought level  -> estimate from rain over the last 90 days vs the 1991-2020 normal (Open-Meteo ERA5 archive)
+//   drought map    -> topsoil moisture right now on a grid around the spot (Open-Meteo)
+//   rain maps      -> past/next 72 hours of rain on a grid around the spot (Open-Meteo)
+//   alerts         -> Environment Canada in Canada; elsewhere a link to the official national services
+let usNation = null;
+usTopo.then(us=>{ usNation = topojson.feature(us, us.objects.nation); }).catch(()=>{});
+let worldTopo = null;
+const getWorld = () => worldTopo || (worldTopo = fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json').then(r=>r.json()));
+function inUS(p){
+  if(p.cc) return p.cc === 'US';
+  if(usNation) return d3.geoContains(usNation, [p.lon, p.lat]);
+  return !!proj([p.lon, p.lat]);
+}
+let wdry = null, wsoil = null;     // drought estimate + soil grid for the current place
+let wrain = null;                  // rain grid {next:[], past:[]}
+
+function makeWorldMap(id){
+  const s = d3.select('#'+id), g = s.append('g');
+  const z = d3.zoom().scaleExtent([1,8]).translateExtent([[0,0],[960,600]])
+    .on('zoom', e=>{ g.attr('transform', e.transform); g.selectAll('circle').attr('r', 7/e.transform.k); });
+  s.call(z);
+  return {s, g, z, proj: null};
+}
+const WD = makeWorldMap('wmap'), WR = makeWorldMap('wrmap');
+const NX = 8, NY = 5;   // grid cells; each one is an Open-Meteo call, so keep it light (rate limits)
+
+// Mercator view about 1,200 km (750 miles) across, centered on the spot
+function worldProj(p){
+  const k = 960 * 6371 * Math.cos(p.lat*Math.PI/180) / 1200;
+  return d3.geoMercator().center([p.lon, p.lat]).scale(k).translate([480, 300]);
+}
+function gridPoints(pj){
+  const pts = [];
+  for(let j=0; j<NY; j++) for(let i=0; i<NX; i++){
+    const ll = pj.invert([(i+0.5)*960/NX, (j+0.5)*600/NY]);
+    pts.push({i, j, lon: +ll[0].toFixed(3), lat: +Math.max(-85, Math.min(85, ll[1])).toFixed(3)});
+  }
+  return pts;
+}
+async function gridFetch(pts, query){
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${pts.map(p=>p.lat).join(',')}&longitude=${pts.map(p=>p.lon).join(',')}&${query}`;
+  const j = await fetchJSON(u, 25000, 2);
+  return Array.isArray(j) ? j : [j];
+}
+
+const RAIN_STEPS = [[0.01,'#c6f0b0'],[0.1,'#7ddc6a'],[0.25,'#2fae48'],[0.5,'#2a7fd4'],[1,'#1e4fb0'],[1.5,'#7a4fd6'],[2,'#b23fc4'],[3,'#e0405a'],[5,'#ff9a3c']];
+const SOIL_STEPS = [[0,'#c9874a'],[0.08,'#e2b46a'],[0.15,'#f2df8c'],[0.22,'#bfe3a0'],[0.3,'#79c98d'],[0.38,'#4aa3b8']];
+const colorFor = (v, steps) => { let c = null; for(const [th,col] of steps) if(v >= th) c = col; return c; };
+
+async function drawWorldBase(M, p){
+  M.proj = worldProj(p);
+  const pth = d3.geoPath(M.proj);
+  M.g.selectAll('*').remove();
+  M.s.call(M.z.transform, d3.zoomIdentity);
+  const defs = M.g.append('defs');
+  defs.append('filter').attr('id', M===WD?'softd':'softr').attr('x','-20%').attr('y','-20%').attr('width','140%').attr('height','140%')
+    .append('feGaussianBlur').attr('stdDeviation', 30);
+  const land = M.g.append('g').attr('class','land');
+  M.cells = M.g.append('g').attr('filter', `url(#${M===WD?'softd':'softr'})`).attr('opacity', .85);
+  const borders = M.g.append('g');
+  M.g.append('circle').attr('cx',480).attr('cy',300).attr('r',7);
+  try{
+    const w = await getWorld();
+    const countries = topojson.feature(w, w.objects.countries);
+    land.append('path').datum(countries).attr('class','nation').attr('d', pth);
+    if(M===WD){
+      const cp = defs.append('clipPath').attr('id','landclip');
+      cp.append('path').datum(countries).attr('d', pth);
+      M.cells.attr('clip-path','url(#landclip)');
+    }
+    borders.append('path').datum(topojson.mesh(w, w.objects.countries, (a,b)=>a!==b)).attr('class','st').attr('d', pth);
+    borders.append('path').datum(topojson.feature(w, w.objects.land)).attr('class','coast').attr('d', pth);
+  }catch(e){}
+}
+function paintCells(M, vals, steps){
+  if(!M.cells) return;
+  M.cells.selectAll('rect').data(vals).join('rect')
+    .attr('x', d=>d.i*960/NX - 2).attr('y', d=>d.j*600/NY - 2).attr('width', 960/NX + 4).attr('height', 600/NY + 4)
+    .attr('fill', d=> d.v==null ? 'none' : (colorFor(d.v, steps) || 'none'));
+}
+function worldLegend(el, steps, fmt){
+  $(el).innerHTML = steps.map(([th,c])=>`<span><i style="background:${c}"></i>${fmt(th)}</span>`).join('');
+}
+
+// Drought estimate: rain over the last 90 days compared with the same 90 days in each of the
+// 10 years before (Open-Meteo ERA5 archive). Cached per place per day: the archive call is heavy.
+const DRY_CACHE = 'db-dry';
+async function loadWorldDrought(p){
+  wdry = null; renderDrought();
+  const end = new Date(Date.now() - 6*864e5), iso = d => d.toISOString().slice(0,10);
+  const key = `${p.lat.toFixed(2)},${p.lon.toFixed(2)},${iso(end)}`;
+  try{ const c = JSON.parse(localStorage.getItem(DRY_CACHE)); if(c && c.key === key){ wdry = c.v; renderDrought(); return; } }catch(e){}
+  try{
+    const start = new Date(end); start.setUTCFullYear(end.getUTCFullYear() - 10); start.setUTCDate(start.getUTCDate() - 95);
+    const j = await fetchJSON(`https://archive-api.open-meteo.com/v1/archive?latitude=${p.lat}&longitude=${p.lon}&start_date=${iso(start)}&end_date=${iso(end)}&daily=precipitation_sum&precipitation_unit=inch&timezone=GMT`, 40000, 2);
+    if(current !== p) return;
+    const by = {}; j.daily.time.forEach((t,i)=>{ by[t] = j.daily.precipitation_sum[i]; });
+    const sumWindow = endDate => { let s = 0, n = 0; for(let k=0; k<90; k++){ const v = by[iso(new Date(endDate - k*864e5))]; if(v!=null){ s += v; n++; } } return n > 80 ? s : null; };
+    const recent = sumWindow(end.getTime());
+    const yrs = []; for(let k=1; k<=10; k++){ const e = new Date(end); e.setUTCFullYear(end.getUTCFullYear() - k); const s = sumWindow(e.getTime()); if(s!=null) yrs.push(s); }
+    const normal = yrs.reduce((a,b)=>a+b,0) / (yrs.length || 1);
+    const pct = normal > 0 ? recent / normal * 100 : null;
+    const lvl = normal < 0.4 ? -1 : pct >= 90 ? -1 : pct >= 75 ? 0 : pct >= 60 ? 1 : pct >= 45 ? 2 : pct >= 30 ? 3 : 4;
+    wdry = {lvl, pct, recent, normal, desert: normal < 0.4};
+    try{ localStorage.setItem(DRY_CACHE, JSON.stringify({key, v: wdry})); }catch(e){}
+  }catch(e){ if(current === p) wdry = {err:true}; }
+  renderDrought();
+}
+// Both worldwide maps come from ONE grid request (soil moisture + rain), made after the forecast loads.
+async function loadWorldMaps(p){
+  wsoil = null; wrain = null;
+  $('mapnote').textContent = t('Loading...'); $('rainnote').textContent = t('Loading...');
+  await Promise.all([drawWorldBase(WD, p), drawWorldBase(WR, p)]);
+  try{
+    const pts = gridPoints(WD.proj);
+    const res = await gridFetch(pts, 'hourly=precipitation,soil_moisture_0_to_7cm&past_hours=72&forecast_hours=72&precipitation_unit=inch&timezone=GMT');
+    if(current !== p) return;
+    wsoil = pts.map((q,k)=>({...q, v: res[k]?.hourly?.soil_moisture_0_to_7cm?.[72] ?? null}));
+    const sums = res.map(r=>{ const a = r?.hourly?.precipitation || []; const s = (x,y)=>a.slice(x,y).reduce((m,v)=>m+(v||0),0); return {past: s(0,72), next: s(72,144)}; });
+    wrain = {next: pts.map((q,k)=>({...q, v: sums[k].next})), past: pts.map((q,k)=>({...q, v: sums[k].past}))};
+    paintCells(WD, wsoil, SOIL_STEPS); paintWorldNotes(); paintWorldRain();
+  }catch(e){
+    $('mapnote').innerHTML = $('rainnote').innerHTML = `<span class="err">${t('Map failed to load.')}</span> <button type="button" class="retry">${t('Try again')}</button>`;
+  }
+}
+function paintWorldRain(){
+  if(!wrain) return;
+  paintCells(WR, wrain[rainMode], RAIN_STEPS);
+  worldLegend('rlegend', RAIN_STEPS, v=>rainU(v).replace(/\.00 in$/,' in'));
+  $('rainnote').textContent = t(rainMode==='next' ? 'Forecast rain for the next 72 hours around your spot (Open-Meteo).' : 'Rain over the last 72 hours around your spot (Open-Meteo).') + ' ' + t('Scroll or pinch to zoom.');
+}
+function paintWorldNotes(){
+  if(!WORLD) return;
+  worldLegend('legend', SOIL_STEPS, v=>v.toFixed(2));
+  $('mapnote').textContent = t('Topsoil moisture right now (m³/m³), brown is dry and blue is wet. Source: Open-Meteo. Official drought maps are US only.');
+}
+// Switch both maps between the US maps and the worldwide maps.
+function setWorldMode(on){
+  WORLD = on;
+  ['map','rmap'].forEach(id=>$(id).style.display = on ? 'none' : '');
+  ['wmap','wrmap'].forEach(id=>$(id).style.display = on ? '' : 'none');
+  $('dmaptitle').textContent = t(on ? 'SOIL MOISTURE MAP' : 'US DROUGHT MAP');
+  $('dmaptitle').dataset.t = on ? 'SOIL MOISTURE MAP' : 'US DROUGHT MAP';
+  if(!on){ buildLegend(); paintMapNote(); rainLegend(); refreshRain(); }
+}
+// Zoom buttons act on whichever map is showing
+function zoomBtn(usSvg, usZoom, M, kind){
+  return ()=>{
+    const sv = WORLD ? M.s : usSvg, z = WORLD ? M.z : usZoom;
+    if(kind==='in') sv.transition().duration(300).call(z.scaleBy, 2);
+    else if(kind==='out') sv.transition().duration(300).call(z.scaleBy, 0.5);
+    else if(kind==='reset') sv.transition().duration(500).call(z.transform, d3.zoomIdentity);
+    else if(kind==='pin'){ if(WORLD) sv.transition().duration(500).call(z.transform, d3.zoomIdentity); else if(pin) sv.transition().duration(600).call(z.transform, regionTransform(pin)); }
+  };
+}
+$('zin').onclick = zoomBtn(svg, zoom, WD, 'in');   $('zout').onclick = zoomBtn(svg, zoom, WD, 'out');
+$('zreset').onclick = zoomBtn(svg, zoom, WD, 'reset'); $('zpin').onclick = zoomBtn(svg, zoom, WD, 'pin');
+$('rzin').onclick = zoomBtn(rsvg, rzoom, WR, 'in'); $('rzout').onclick = zoomBtn(rsvg, rzoom, WR, 'out');
+$('rzreset').onclick = zoomBtn(rsvg, rzoom, WR, 'reset'); $('rzpin').onclick = zoomBtn(rsvg, rzoom, WR, 'pin');
+
+// Alerts outside the US
+async function loadWorldAlerts(p){
+  alerts = null; renderAlerts();
+  if(p.cc === 'CA'){
+    try{
+      const b = [p.lon-0.05, p.lat-0.05, p.lon+0.05, p.lat+0.05].map(v=>v.toFixed(3)).join(',');
+      const j = await fetchJSON(`https://api.weather.gc.ca/collections/weather-alerts/items?f=json&bbox=${b}&limit=20`, 15000, 2);
+      if(current !== p) return;
+      const fr = LANG === 'fr';
+      const seen = new Set();
+      alerts = (j.features||[]).map(f=>f.properties).filter(a=>{ const k = a.alert_name_en+a.alert_text_en; if(seen.has(k)) return false; seen.add(k); return true; })
+        .map(a=>({event: fr ? a.alert_name_fr : a.alert_name_en, ends: a.event_end_datetime || a.expiration_datetime, headline: fr ? a.alert_short_name_fr : a.alert_short_name_en, description: fr ? a.alert_text_fr : a.alert_text_en}));
+      alerts.source = 'eccc';
+    }catch(e){ alerts = 'err'; }
+  } else {
+    alerts = 'none';
+  }
+  renderAlerts(); if(wx) renderStorm();
+}
+const EU = 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IS IE IT LV LT LU MT ME NL MK NO PL PT RO RS SK SI ES SE CH GB UA MD BA IL'.split(' ');
+function worldAlertNote(){
+  const cc = current && current.cc;
+  if(EU.includes(cc)) return t('Official weather warnings for Europe are on {link}.').replace('{link}', '<a href="https://meteoalarm.org/" target="_blank" rel="noopener">MeteoAlarm</a>');
+  return t('Check your national weather service for official warnings. The WMO lists them all at {link}.').replace('{link}', '<a href="https://severeweather.wmo.int/" target="_blank" rel="noopener">severeweather.wmo.int</a>');
+}
+
 // ---- places ----
 async function geocode(q){
-  const zip = /^\d{5}$/.test(q.trim());
-  const u = `https://geocoding-api.open-meteo.com/v1/search?count=10&language=${['en','de','fr','es','it','pt'].includes(LANG)?LANG:'en'}&countryCode=US&name=` + encodeURIComponent(zip ? q.trim() : q.split(',')[0].trim());
+  const zip = /^\d{5}$/.test(q.trim());   // a 5-digit number is treated as a US ZIP code
+  const u = `https://geocoding-api.open-meteo.com/v1/search?count=10&language=${['en','de','fr','es','it','pt'].includes(LANG)?LANG:'en'}${zip?'&countryCode=US':''}&name=` + encodeURIComponent(zip ? q.trim() : q.split(',')[0].trim());
   const j = await (await fetch(u)).json();
   if(!j.results?.length) throw new Error('Place not found');
   const st = q.includes(',') ? q.split(',')[1].trim().toLowerCase() : '';
-  const hit = j.results.find(r => st && ((r.admin1||'').toLowerCase().startsWith(st) || stateAbbr(r.admin1)===st)) || j.results[0];
-  return {lat:hit.latitude, lon:hit.longitude, name:[hit.name, hit.admin1].filter(Boolean).join(', ')};
+  // "City, ST" / "City, State" / "City, Country" picks the matching result; otherwise the biggest match
+  const hit = j.results.find(r => st && ((r.admin1||'').toLowerCase().startsWith(st) || (r.country_code==='US' && stateAbbr(r.admin1)===st) || (r.country||'').toLowerCase().startsWith(st) || (r.country_code||'').toLowerCase()===st)) || j.results[0];
+  const cc = (hit.country_code || '').toUpperCase();
+  return {lat:hit.latitude, lon:hit.longitude, cc, name:[hit.name, hit.admin1, cc!=='US' ? hit.country : ''].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ')};
 }
 const ABBR = {alabama:'al',alaska:'ak',arizona:'az',arkansas:'ar',california:'ca',colorado:'co',connecticut:'ct',delaware:'de',florida:'fl',georgia:'ga',hawaii:'hi',idaho:'id',illinois:'il',indiana:'in',iowa:'ia',kansas:'ks',kentucky:'ky',louisiana:'la',maine:'me',maryland:'md',massachusetts:'ma',michigan:'mi',minnesota:'mn',mississippi:'ms',missouri:'mo',montana:'mt',nebraska:'ne',nevada:'nv','new hampshire':'nh','new jersey':'nj','new mexico':'nm','new york':'ny','north carolina':'nc','north dakota':'nd',ohio:'oh',oklahoma:'ok',oregon:'or',pennsylvania:'pa','rhode island':'ri','south carolina':'sc','south dakota':'sd',tennessee:'tn',texas:'tx',utah:'ut',vermont:'vt',virginia:'va',washington:'wa','west virginia':'wv',wisconsin:'wi',wyoming:'wy'};
 const stateAbbr = n => ABBR[(n||'').toLowerCase()] || '';
@@ -956,9 +1176,15 @@ async function showPlace(p){
   current = p; wx = null;
   $('wmood').textContent = $('dmood').textContent = $('smood').textContent = t('Checking the sky...');
   document.querySelectorAll('.place').forEach(el=>el.textContent = t(p.name));
-  placePin(p); placeRainPin(p);
-  focusMaps(p);
-  loadRainSpot(p); loadAlerts(p); loadDroughtSpot(p);
+  setWorldMode(!inUS(p));
+  if(!WORLD){
+    placePin(p); placeRainPin(p);
+    focusMaps(p);
+    loadRainSpot(p); loadAlerts(p); loadDroughtSpot(p);
+  } else {
+    rainSpot = null; droughtSpot = null;
+    loadWorldAlerts(p);   // the drought estimate and maps start after the forecast arrives (rate limits)
+  }
   const u = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}`+
     '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,pressure_msl,cloud_cover,visibility,is_day'+
     '&hourly=temperature_2m,weather_code,precipitation_probability,is_day,precipitation,rain,showers,snowfall,wind_gusts_10m,soil_moisture_0_to_1cm'+
@@ -966,13 +1192,19 @@ async function showPlace(p){
     '&past_days=30&forecast_days=7&timezone=auto'+
     '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch';
   try{
-    wx = await (await fetch(u)).json();
+    const r = await fetch(u), j = await r.json();
+    if(!r.ok || j.error) throw new Error(j.reason || 'HTTP '+r.status);
     if(current !== p) return;
+    wx = j;
+    if(WORLD){ loadWorldDrought(p); loadWorldMaps(p); }
     renderWeather();
     renderDrought();
     renderStorm();
+    renderRain();
     try{ localStorage.setItem('db-last', JSON.stringify(p)); }catch(e){}
   }catch(e){
+    if(current !== p) return;
+    wx = null;
     $('wmood').innerHTML = $('dmood').innerHTML = `<span class="err">${t('Weather failed to load. Try again.')}</span>`;
   }
 }
@@ -1039,6 +1271,7 @@ function renderDrought(){
   const past = d.precipitation_sum.slice(0,30).reduce((a,b)=>a+(b||0),0);
   const soilArr = h.soil_moisture_0_to_1cm.filter(v=>v!=null);
   const soil = soilArr.length ? soilArr[Math.min(soilArr.length-1, 30*24)] : null;
+  if(WORLD) return renderWorldDrought(d, past, soil);
   // exact point lookup first; the drawn (simplified) map is the fallback
   const lvl = droughtSpot && !droughtSpot.err ? droughtSpot.lvl : droughtAt(current.lon, current.lat);
   const failed = lvl==null && (droughtState==='error' || (droughtSpot && droughtSpot.err && droughtState!=='loading'));
@@ -1053,6 +1286,23 @@ function renderDrought(){
   $('dmood').textContent = t(lvl!=null ? DM[lvl+1].mood : failed ? 'The drought map is not answering. Tap Try again.' : 'Checking the drought map...');
   // Girl and Nimbus Nib both get worse as drought gets worse
   const step = lvl==null||lvl<0 ? 0 : lvl<2 ? 1 : lvl<3 ? 2 : 3;   // none / D0-D1 / D2 / D3-D4
+  setMascot('sprite-d', 'girl-drought-' + ['watering','sweaty','empty','collapsed'][step], 'nimbus-nib-' + ['happy','rain','dizzy','flat'][step]);
+}
+
+function renderWorldDrought(d, past, soil){
+  const w = wdry, lvl = w && !w.err ? w.lvl : null, failed = w && w.err;
+  const label = lvl==null ? (failed ? `<button type="button" class="retry">${t('Try again')}</button>` : t('Loading...'))
+    : w.desert ? t('Dry climate')
+    : `<span class="dm" style="background:${DM[lvl+1].c};${lvl>=3?'color:#fff':''}">${esc(t(DM[lvl+1].n))}</span>`;
+  $('dstats').innerHTML = rows([
+    ['cactus','Dryness estimate', label],
+    ['drop','Rain vs normal, 90 days', w && w.pct!=null && !w.err ? Math.round(w.pct)+'%' : '...'],
+    ['bucket','Rain, last 30 days', rainU(past)],
+    ['sprout','Topsoil moisture', soil==null?t('n/a'):soil.toFixed(2)+' m³/m³'+(soil<0.15?' '+t('(dry)'):soil>0.3?' '+t('(wet)'):'')],
+    ['umbrella','Rain next 7 days', rainU(d.precipitation_sum.slice(30).reduce((a,b)=>a+(b||0),0))]
+  ]) + `<div class="note">${t('Estimate from rain over the last 90 days compared with the same weeks in the past 10 years (Open-Meteo). Official drought ratings exist only for the US.')}</div>`;
+  $('dmood').textContent = t(lvl!=null ? DM[lvl+1].mood : failed ? 'The drought map is not answering. Tap Try again.' : 'Checking the drought map...');
+  const step = lvl==null||lvl<0 ? 0 : lvl<2 ? 1 : lvl<3 ? 2 : 3;
   setMascot('sprite-d', 'girl-drought-' + ['watering','sweaty','empty','collapsed'][step], 'nimbus-nib-' + ['happy','rain','dizzy','flat'][step]);
 }
 
@@ -1082,7 +1332,7 @@ $('lang').innerHTML = LANGS.map(([c,n])=>`<option value="${c}">${n}</option>`).j
 $('lang').value = LANG;
 $('lang').onchange = ()=>{
   setLang($('lang').value);
-  applyStatic(); buildLegend(); paintMapNote(); rainLegend();
+  applyStatic(); if(WORLD){ paintWorldNotes(); paintWorldRain(); $('dmaptitle').textContent = t('SOIL MOISTURE MAP'); } else { buildLegend(); paintMapNote(); rainLegend(); }
   if(rainImg && $('rainnote').textContent && !/\.\.\./.test($('rainnote').textContent)) $('rainnote').textContent = t(RAIN[rainMode].label) + ' ' + t('Scroll or pinch to zoom.');
   if(current) document.querySelectorAll('.place').forEach(el=>el.textContent = t(current.name));
   if(wx){ renderWeather(); renderDrought(); renderStorm(); }
