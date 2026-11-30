@@ -967,6 +967,7 @@ function renderAlerts(){
       : src==='jma' ? esc(t('Official warnings from the Japan Meteorological Agency for {area}.', {area: alertArea || current.name}))
       : src==='dwd' ? esc(t("Official warnings from Germany's weather service (DWD)."))
       : src==='meteoalarm' ? esc(t("Official warnings from MeteoAlarm, Europe's weather warning service."))
+      : src==='smn' ? esc(t("Official warnings from Argentina's weather service (SMN)."))
       : worldAlertNote();
     if(alerts===null){ box.innerHTML = `<div class="note">${t('Checking alerts...')}</div>`; return; }
     if(alerts==='err'){ box.innerHTML = `<div class="note">${t('Could not reach the alert service right now.')}</div>`; return; }
@@ -1182,6 +1183,8 @@ async function loadWorldAlerts(p){
       list = await dwdAlerts(p);
     } else if(src === 'meteoalarm'){
       list = await meteoalarmAlerts(p);
+    } else if(src === 'smn'){
+      list = await smnAlerts(p);
     } else { list = 'none'; }
     if(current !== p) return;
     alerts = list;
@@ -1204,6 +1207,13 @@ function worldAlertNote(){
 //          so only the iPhone app can show them (it fetches natively); the website shows a link.
 // Radar "now": JMA in Japan, RainViewer elsewhere.
 const IN_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+async function nativeText(url){
+  const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+  if(!H) throw new Error('no native http');
+  const r = await H.request({url, method:'GET', responseType:'text', connectTimeout: 15000, readTimeout: 20000});
+  if(r.status !== 200) throw new Error('HTTP '+r.status);
+  return typeof r.data === 'string' ? r.data : JSON.stringify(r.data);
+}
 async function nativeJSON(url){
   const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
   if(!H) throw new Error('no native http');
@@ -1211,7 +1221,7 @@ async function nativeJSON(url){
   if(r.status !== 200) throw new Error('HTTP '+r.status);
   return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
 }
-const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\b(landkreis|kreis|stadt|city|ward|county|district|prefecture|region|department|departement|provincia|province)\b/g,'').replace(/[^a-z0-9぀-ヿ一-鿿가-힯]+/g,' ').trim();
+const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\b(landkreis|kreis|stadt|city|ward|county|district|prefecture|region|department|departement|departamento|partido|provincia|province)\b/g,'').replace(/[^a-z0-9぀-ヿ一-鿿가-힯]+/g,' ').trim();
 function areaMatches(desc, p){
   const d = norm(desc); if(!d) return false;
   return (p.areas||[p.name]).some(a=>{ const n = norm(a); return n && (d === n || d.includes(n) || n.includes(d)); });
@@ -1271,11 +1281,31 @@ async function meteoalarmAlerts(p){
   return out;
 }
 
+// --- Argentina (SMN, CC BY 4.0) - app only, the feed has no CORS ---
+// Recent warnings from the CAP feed; matched on your town/department names (not the whole province).
+async function smnAlerts(p){
+  const xml = new DOMParser().parseFromString(await nativeText('https://ssl.smn.gob.ar/CAP/AR.php'), 'text/xml');
+  const local = (p.areas||[p.name]).slice(0, -1);   // leave out the province so a province-wide list doesn't match everything
+  const out = [], seen = new Set();
+  [...xml.querySelectorAll('item')].forEach(it=>{
+    const title = it.querySelector('title')?.textContent || '', desc = it.querySelector('description')?.textContent || '', link = it.querySelector('link')?.textContent || '';
+    const m = link.match(/(\d{4})_(\d\d)_(\d\d)_(\d\d)(\d\d)/); if(!m) return;
+    const issued = Date.UTC(+m[1], +m[2]-1, +m[3], +m[4]+3, +m[5]);   // Argentina time (UTC-3)
+    if(Date.now() - issued > 12*3600e3) return;                        // warnings from the last 12 hours
+    const names = desc.split(/[:\-,.]/).map(x=>x.trim()).filter(Boolean);
+    if(!names.some(n=>areaMatches(n, {areas: local, name: p.name}))) return;
+    if(seen.has(title)) return; seen.add(title);
+    out.push({event: title.charAt(0) + title.slice(1).toLowerCase(), ends: null, headline: desc, description: '', warn: /severa|alerta|extrem/i.test(title)});
+  });
+  return out;
+}
+
 // Which official alert source a country gets (shown in the Storm tab note)
 function alertSource(cc){
   if(cc==='CA') return 'eccc';
   if(cc==='JP') return 'jma';
   if(cc==='DE') return 'dwd';
+  if(cc==='AR') return IN_APP ? 'smn' : 'link';
   if(MA_SLUG[cc]) return IN_APP ? 'meteoalarm' : 'meteoalarm-link';
   return 'link';
 }
@@ -1541,7 +1571,7 @@ $('me').addEventListener('click', ()=>{
       // Find the country and town so regional warnings and units work (BigDataCloud's free client-side lookup)
       let place = {lat, lon, name:'Your location'};
       try{
-        const j = await fetchJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&localityLanguage=${['ja','ko','de','fr','es','pt'].includes(LANG)?LANG:'en'}`, 10000, 2);
+        const j = await fetchJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&localityLanguage=${['ja','ko','de','fr','es','pt','it'].includes(LANG)?LANG:'en'}`, 10000, 2);
         const cc = (j.countryCode||'').toUpperCase(), admins = (j.localityInfo?.administrative||[]).map(a=>a.name).reverse();
         const town = j.city || j.locality;
         place = {lat, lon, cc, areas: [town, ...admins].filter(Boolean), name: [town, j.principalSubdivision, cc && cc!=='US' ? j.countryName : ''].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ') || 'Your location'};
