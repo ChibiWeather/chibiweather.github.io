@@ -162,7 +162,7 @@ button.units{background:var(--pink2)}
 .quip{display:flex;gap:12px;align-items:center;background:#fff3d6;border:3px solid var(--edge);border-radius:12px;padding:8px 12px;margin-top:10px;font-weight:800}
 .quip.cold{background:#dff1ff}
 .quip img{width:56px;height:56px;image-rendering:pixelated;flex:none}
-.legend i{width:18px;height:18px;border:3px solid var(--edge);border-radius:5px;display:inline-block}
+.legend i{min-width:18px;height:18px;border:3px solid var(--edge);border-radius:5px;display:inline-block}
 .err{color:#d8435f}
 /* Japanese and Korean: the pixel font has no kana/hangul, so use a rounded system font at a readable size */
 :lang(ja) :is(h2,button,select,.tile b,.stormname,.dm), :lang(ko) :is(h2,button,select,.tile b,.stormname,.dm){font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Apple SD Gothic Neo","Noto Sans JP","Noto Sans KR",system-ui,sans-serif;font-weight:800;letter-spacing:0}
@@ -312,6 +312,7 @@ a{color:#3d7fc4}
         <div class="seg" role="group" aria-label="Rainfall map" data-t-aria-label="Rainfall map">
           <button type="button" id="rnext" aria-pressed="true" data-t="NEXT 72 HRS">NEXT 72 HRS</button>
           <button type="button" id="rpast" aria-pressed="false" data-t="PAST 72 HRS">PAST 72 HRS</button>
+          <button type="button" id="rradar" aria-pressed="false" data-t="RADAR NOW" style="display:none">RADAR NOW</button>
         </div>
         <div class="mapwrap">
           <svg id="rmap" viewBox="0 0 960 600" role="img" aria-label="72-hour rainfall map" data-t-aria-label="72-hour rainfall map"></svg>
@@ -742,13 +743,14 @@ function placeRainPin(p){
 }
 function setRainMode(m){
   rainMode = m;
-  $('rnext').setAttribute('aria-pressed', m==='next'); $('rpast').setAttribute('aria-pressed', m==='past');
+  ['next','past','radar'].forEach(x=>$('r'+x).setAttribute('aria-pressed', m===x));
   if(WORLD){ paintWorldRain(); return; }
   $('rainnote').textContent = t('Loading...');
   refreshRain(); rainLegend();
 }
 $('rnext').onclick = ()=>setRainMode('next');
 $('rpast').onclick = ()=>setRainMode('past');
+$('rradar').onclick = ()=>setRainMode('radar');
 
 // Rain totals at the searched spot, read from the same NWS layers as the map.
 async function loadRainSpot(p){
@@ -938,7 +940,12 @@ async function loadAlerts(p){
 function renderAlerts(){
   const box = $('salerts');
   if(WORLD){
-    $('alertnote').innerHTML = current && current.cc==='CA' ? esc(t('Official alerts from Environment Canada.')) : worldAlertNote();
+    const src = alertSource(current && current.cc);
+    $('alertnote').innerHTML = src==='eccc' ? esc(t('Official alerts from Environment Canada.'))
+      : src==='jma' ? esc(t('Official warnings from the Japan Meteorological Agency for {area}.', {area: alertArea || current.name}))
+      : src==='dwd' ? esc(t("Official warnings from Germany's weather service (DWD)."))
+      : src==='meteoalarm' ? esc(t("Official warnings from MeteoAlarm, Europe's weather warning service."))
+      : worldAlertNote();
     if(alerts===null){ box.innerHTML = `<div class="note">${t('Checking alerts...')}</div>`; return; }
     if(alerts==='err'){ box.innerHTML = `<div class="note">${t('Could not reach the alert service right now.')}</div>`; return; }
     if(alerts==='none'){ box.innerHTML = ''; return; }
@@ -949,9 +956,9 @@ function renderAlerts(){
   if(alerts===null){ box.innerHTML = `<div class="note">${t('Checking NWS alerts...')}</div>`; return; }
   if(alerts==='err'){ box.innerHTML = `<div class="note">${t('Could not reach weather.gov for alerts right now.')}</div>`; return; }
   if(!alerts.length){ box.innerHTML = '<div class="row">'+icon('sun')+'<span class="k">'+t('No active NWS alerts here.')+'</span></div>'; return; }
-  box.innerHTML = alerts.map(a=>`<details class="alert-card ${/warning|avertissement/i.test(a.event)?'warn':''}">
+  box.innerHTML = alerts.map(a=>`<details class="alert-card ${a.warn || /warning|avertissement/i.test(a.event)?'warn':''}">
     <summary><b>${esc(a.event)}</b><span>${a.ends||a.expires ? t('until {time}', {time: new Date(a.ends||a.expires).toLocaleString(LOC(),{weekday:'short',hour:'numeric',minute:'2-digit'})}) : ''}</span></summary>
-    <p>${esc(a.headline||'')}</p><p class="note">${esc(a.description||'').replace(/\n\n/g,'<br><br>')}</p></details>`).join('');
+    <p>${esc(a.headline||'')}</p>${a.description ? `<p class="note">${esc(a.description).replace(/\n\n/g,'<br><br>')}</p>` : ''}</details>`).join('');
 }
 
 // Open both maps zoomed to the searched spot, about 500 miles across (zoom 5.5 on the 960px US map).
@@ -1026,6 +1033,7 @@ async function drawWorldBase(M, p){
   defs.append('filter').attr('id', M===WD?'softd':'softr').attr('x','-20%').attr('y','-20%').attr('width','140%').attr('height','140%')
     .append('feGaussianBlur').attr('stdDeviation', 30);
   const land = M.g.append('g').attr('class','land');
+  M.radar = M.g.append('g').attr('opacity', .85);
   M.cells = M.g.append('g').attr('filter', `url(#${M===WD?'softd':'softr'})`).attr('opacity', .85);
   const borders = M.g.append('g');
   M.g.append('circle').attr('cx',480).attr('cy',300).attr('r',7);
@@ -1094,6 +1102,9 @@ async function loadWorldMaps(p){
   }
 }
 function paintWorldRain(){
+  if(rainMode === 'radar'){ if(WR.cells) WR.cells.attr('display','none'); drawRadar(current); return; }
+  if(WR.radar) WR.radar.selectAll('*').remove();
+  if(WR.cells) WR.cells.attr('display', null);
   if(!wrain) return;
   paintCells(WR, wrain[rainMode], RAIN_STEPS);
   worldLegend('rlegend', RAIN_STEPS, v=>rainU(v).replace(/\.00 in$/,' in'));
@@ -1109,6 +1120,9 @@ function setWorldMode(on){
   WORLD = on;
   ['map','rmap'].forEach(id=>$(id).style.display = on ? 'none' : '');
   ['wmap','wrmap'].forEach(id=>$(id).style.display = on ? '' : 'none');
+  $('rradar').style.display = on ? '' : 'none';
+  if(!on && rainMode === 'radar') rainMode = 'next';
+  ['next','past','radar'].forEach(m=>$('r'+m).setAttribute('aria-pressed', rainMode===m));
   $('dmaptitle').textContent = t(on ? 'SOIL MOISTURE MAP' : 'US DROUGHT MAP');
   $('dmaptitle').dataset.t = on ? 'SOIL MOISTURE MAP' : 'US DROUGHT MAP';
   if(!on){ buildLegend(); paintMapNote(); rainLegend(); refreshRain(); }
@@ -1131,27 +1145,154 @@ $('rzreset').onclick = zoomBtn(rsvg, rzoom, WR, 'reset'); $('rzpin').onclick = z
 // Alerts outside the US
 async function loadWorldAlerts(p){
   alerts = null; renderAlerts();
-  if(p.cc === 'CA'){
-    try{
+  const src = alertSource(p.cc);
+  try{
+    let list;
+    if(src === 'eccc'){
       const b = [p.lon-0.05, p.lat-0.05, p.lon+0.05, p.lat+0.05].map(v=>v.toFixed(3)).join(',');
       const j = await fetchJSON(`https://api.weather.gc.ca/collections/weather-alerts/items?f=json&bbox=${b}&limit=20`, 15000, 2);
-      if(current !== p) return;
-      const fr = LANG === 'fr';
-      const seen = new Set();
-      alerts = (j.features||[]).map(f=>f.properties).filter(a=>{ const k = a.alert_name_en+a.alert_text_en; if(seen.has(k)) return false; seen.add(k); return true; })
-        .map(a=>({event: fr ? a.alert_name_fr : a.alert_name_en, ends: a.event_end_datetime || a.expiration_datetime, headline: fr ? a.alert_short_name_fr : a.alert_short_name_en, description: fr ? a.alert_text_fr : a.alert_text_en}));
-      alerts.source = 'eccc';
-    }catch(e){ alerts = 'err'; }
-  } else {
-    alerts = 'none';
-  }
+      const fr = LANG === 'fr', seen = new Set();
+      list = (j.features||[]).map(f=>f.properties).filter(a=>{ const k = a.alert_name_en+a.alert_text_en; if(seen.has(k)) return false; seen.add(k); return true; })
+        .map(a=>({event: fr ? a.alert_name_fr : a.alert_name_en, ends: a.event_end_datetime || a.expiration_datetime, headline: fr ? a.alert_short_name_fr : a.alert_short_name_en, description: fr ? a.alert_text_fr : a.alert_text_en, warn: a.alert_type === 'warning'}));
+    } else if(src === 'jma'){
+      const r = await jmaAlerts(p); list = r.list; alertArea = r.areaName;
+    } else if(src === 'dwd'){
+      list = await dwdAlerts(p);
+    } else if(src === 'meteoalarm'){
+      list = await meteoalarmAlerts(p);
+    } else { list = 'none'; }
+    if(current !== p) return;
+    alerts = list;
+  }catch(e){ if(current === p) alerts = 'err'; }
   renderAlerts(); if(wx) renderStorm();
 }
+let alertArea = '';
 const EU = 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IS IE IT LV LT LU MT ME NL MK NO PL PT RO RS SK SI ES SE CH GB UA MD BA IL'.split(' ');
 function worldAlertNote(){
   const cc = current && current.cc;
-  if(EU.includes(cc)) return t('Official weather warnings for Europe are on {link}.').replace('{link}', '<a href="https://meteoalarm.org/" target="_blank" rel="noopener">MeteoAlarm</a>');
+  if(EU.includes(cc)) return t('Official weather warnings for Europe are on {link}. The Chibi Weather iPhone app shows them right here.').replace('{link}', '<a href="https://meteoalarm.org/" target="_blank" rel="noopener">MeteoAlarm</a>');
   return t('Check your national weather service for official warnings. The WMO lists them all at {link}.').replace('{link}', '<a href="https://severeweather.wmo.int/" target="_blank" rel="noopener">severeweather.wmo.int</a>');
+}
+
+// ---- regional official data (outside the US) ----
+// Japan:   JMA warnings for your forecast area (area found from JMA's own boundary file) + JMA radar.
+// Germany: DWD warnings for your district.
+// Canada:  Environment Canada alerts (above).
+// Rest of Europe + UK: MeteoAlarm warnings. MeteoAlarm doesn't allow websites to read it (no CORS),
+//          so only the iPhone app can show them (it fetches natively); the website shows a link.
+// Radar "now": JMA in Japan, RainViewer elsewhere.
+const IN_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+async function nativeJSON(url){
+  const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+  if(!H) throw new Error('no native http');
+  const r = await H.request({url, method:'GET', connectTimeout: 15000, readTimeout: 20000});
+  if(r.status !== 200) throw new Error('HTTP '+r.status);
+  return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+}
+const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\b(landkreis|kreis|stadt|city|ward|county|district|prefecture|region|department|departement|provincia|province)\b/g,'').replace(/[^a-z0-9぀-ヿ一-鿿가-힯]+/g,' ').trim();
+function areaMatches(desc, p){
+  const d = norm(desc); if(!d) return false;
+  return (p.areas||[p.name]).some(a=>{ const n = norm(a); return n && (d === n || d.includes(n) || n.includes(d)); });
+}
+
+// --- Japan (JMA) ---
+const JMA_NAMES = {
+ '02':['Blizzard warning','暴風雪警報'], '03':['Heavy rain warning','大雨警報'], '04':['Flood warning','洪水警報'], '05':['Storm warning','暴風警報'],
+ '06':['Heavy snow warning','大雪警報'], '07':['High wave warning','波浪警報'], '08':['Storm surge warning','高潮警報'],
+ '10':['Heavy rain advisory','大雨注意報'], '12':['Heavy snow advisory','大雪注意報'], '13':['Snowstorm advisory','風雪注意報'], '14':['Thunderstorm advisory','雷注意報'],
+ '15':['Strong wind advisory','強風注意報'], '16':['High wave advisory','波浪注意報'], '17':['Snowmelt advisory','融雪注意報'], '18':['Flood advisory','洪水注意報'],
+ '19':['Storm surge advisory','高潮注意報'], '20':['Dense fog advisory','濃霧注意報'], '21':['Dry air advisory','乾燥注意報'], '22':['Avalanche advisory','なだれ注意報'],
+ '23':['Low temperature advisory','低温注意報'], '24':['Frost advisory','霜注意報'], '25':['Ice accretion advisory','着氷注意報'], '26':['Snow accretion advisory','着雪注意報'],
+ '32':['Blizzard EMERGENCY warning','暴風雪特別警報'], '33':['Heavy rain EMERGENCY warning','大雨特別警報'], '35':['Storm EMERGENCY warning','暴風特別警報'],
+ '36':['Heavy snow EMERGENCY warning','大雪特別警報'], '37':['High wave EMERGENCY warning','波浪特別警報'], '38':['Storm surge EMERGENCY warning','高潮特別警報']
+};
+let jmaAreas = null, jmaGeo = null;
+async function jmaAlerts(p){
+  jmaAreas = jmaAreas || fetchJSON('https://www.jma.go.jp/bosai/common/const/area.json', 20000, 2);
+  jmaGeo = jmaGeo || fetchJSON('https://www.jma.go.jp/bosai/common/const/geojson/class10s.json', 30000, 2).then(fixWinding);
+  const [areas, geo] = await Promise.all([jmaAreas, jmaGeo]);
+  const f = geo.features.find(f=>d3.geoContains(f, [p.lon, p.lat]));
+  if(!f) return {list: [], areaName: ''};
+  const c10 = f.properties.code, office = areas.class10s[c10] && areas.class10s[c10].parent;
+  const w = await fetchJSON(`https://www.jma.go.jp/bosai/warning/data/warning/${office}.json`, 20000, 2);
+  const area = (w.areaTypes[0].areas||[]).find(a=>a.code === c10);
+  const list = (area ? area.warnings : []).filter(x=>x.code && x.status !== '解除' && x.status !== '発表警報・注意報はなし')
+    .map(x=>{ const n = JMA_NAMES[x.code] || ['Weather advisory','注意報']; return {event: LANG==='ja' ? n[1] : n[0], warn: +x.code < 10 || +x.code >= 32, headline: w.headlineText || '', description: ''}; });
+  return {list, areaName: LANG==='ja' ? f.properties.name : f.properties.enName};
+}
+
+// --- Germany (DWD) ---
+async function dwdAlerts(p){
+  const r = await fetch('https://www.dwd.de/DWD/warnungen/warnapp/json/warnings.json');
+  const txt = await r.text();
+  const j = JSON.parse(txt.replace(/^[^{]*/, '').replace(/\);?\s*$/, ''));
+  const out = [];
+  Object.values(j.warnings || {}).forEach(arr=>arr.forEach(w=>{ if(areaMatches(w.regionName, p) && (!w.end || w.end > Date.now())) out.push({event: w.event, ends: w.end ? new Date(w.end).toISOString() : null, headline: w.headline, description: [w.description, w.instruction].filter(Boolean).join('\n\n'), warn: w.level >= 3}); }));
+  const seen = new Set();
+  return out.filter(a=>{ const k = a.event+a.headline; if(seen.has(k)) return false; seen.add(k); return true; });
+}
+
+// --- Europe (MeteoAlarm, app only) ---
+const MA_SLUG = {AT:'austria',BE:'belgium',BA:'bosnia-herzegovina',BG:'bulgaria',HR:'croatia',CY:'cyprus',CZ:'czechia',DK:'denmark',EE:'estonia',FI:'finland',FR:'france',DE:'germany',GR:'greece',HU:'hungary',IS:'iceland',IE:'ireland',IL:'israel',IT:'italy',LV:'latvia',LT:'lithuania',LU:'luxembourg',MT:'malta',MD:'moldova',ME:'montenegro',NL:'netherlands',MK:'republic-of-north-macedonia',NO:'norway',PL:'poland',PT:'portugal',RO:'romania',RS:'serbia',SK:'slovakia',SI:'slovenia',ES:'spain',SE:'sweden',CH:'switzerland',UA:'ukraine',GB:'united-kingdom'};
+async function meteoalarmAlerts(p){
+  const j = await nativeJSON(`https://feeds.meteoalarm.org/api/v1/warnings/feeds-${MA_SLUG[p.cc]}`);
+  const now = Date.now(), out = [], seen = new Set();
+  (j.warnings||[]).forEach(w=>{
+    const infos = (w.alert && w.alert.info) || [];
+    const info = infos.find(i=>(i.language||'').slice(0,2)===LANG) || infos.find(i=>(i.language||'').startsWith('en')) || infos[0];
+    if(!info || (info.expires && Date.parse(info.expires) < now)) return;
+    if(!(info.area||[]).some(a=>areaMatches(a.areaDesc, p))) return;
+    const k = info.event + info.onset; if(seen.has(k)) return; seen.add(k);
+    const sev = (info.severity||'').toLowerCase();
+    out.push({event: info.event || info.headline, ends: info.expires, headline: info.headline, description: [info.description, info.instruction].filter(Boolean).join('\n\n'), warn: sev==='severe' || sev==='extreme'});
+  });
+  return out;
+}
+
+// Which official alert source a country gets (shown in the Storm tab note)
+function alertSource(cc){
+  if(cc==='CA') return 'eccc';
+  if(cc==='JP') return 'jma';
+  if(cc==='DE') return 'dwd';
+  if(MA_SLUG[cc]) return IN_APP ? 'meteoalarm' : 'meteoalarm-link';
+  return 'link';
+}
+
+// --- radar "now" tiles on the worldwide rain map ---
+let radarInfo = null;
+async function radarSource(p){
+  if(p.cc === 'JP'){
+    const tt = await fetchJSON('https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json', 15000, 2);
+    const t0 = tt.find(x=>x.elements.includes('hrpns')) || tt[0];
+    return {maxZ: 10, minZ: 4, url: (z,x,y)=>`https://www.jma.go.jp/bosai/jmatile/data/nowc/${t0.basetime}/none/${t0.validtime}/surf/hrpns/${z}/${x}/${y}.png`, name: 'JMA', time: t0.validtime};
+  }
+  const j = await fetchJSON('https://api.rainviewer.com/public/weather-maps.json', 15000, 2);
+  const last = j.radar.past[j.radar.past.length-1];
+  return {maxZ: 7, minZ: 0, url: (z,x,y)=>`${j.host}${last.path}/256/${z}/${x}/${y}/2/1_1.png`, name: 'RainViewer', time: last.time};
+}
+const tile2lon = (x,z) => x/Math.pow(2,z)*360-180;
+const tile2lat = (y,z) => { const n = Math.PI-2*Math.PI*y/Math.pow(2,z); return 180/Math.PI*Math.atan(0.5*(Math.exp(n)-Math.exp(-n))); };
+async function drawRadar(p){
+  const M = WR; if(!M.radar || !M.proj) return;
+  M.radar.selectAll('*').remove();
+  try{
+    radarInfo = await radarSource(p);
+    if(current !== p || rainMode !== 'radar') return;
+    const k = M.proj.scale();                     // px per radian
+    let z = Math.round(Math.log2(k*2*Math.PI/256)); z = Math.max(radarInfo.minZ, Math.min(radarInfo.maxZ, z));
+    const nw = M.proj.invert([0,0]), se = M.proj.invert([960,600]), n = Math.pow(2,z);
+    const tx = l => Math.floor((l+180)/360*n), ty = la => { const r = la*Math.PI/180; return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n); };
+    const x0 = tx(nw[0]), x1 = tx(se[0]), y0 = ty(nw[1]), y1 = ty(se[1]);
+    const tiles = [];
+    for(let x=x0; x<=x1; x++) for(let y=y0; y<=y1; y++) if(y>=0 && y<n) tiles.push([x,y]);
+    tiles.slice(0, 40).forEach(([x,y])=>{
+      const a = M.proj([tile2lon(x,z), tile2lat(y,z)]), b = M.proj([tile2lon(x+1,z), tile2lat(y+1,z)]);
+      M.radar.append('image').attr('href', radarInfo.url(z, ((x%n)+n)%n, y)).attr('x', a[0]).attr('y', a[1]).attr('width', b[0]-a[0]).attr('height', b[1]-a[1]).attr('preserveAspectRatio','none');
+    });
+    $('rlegend').innerHTML = `<span><i style="background:linear-gradient(90deg,#9be7ff,#2a7fd4,#2fae48,#ffe14d,#ff9a3c,#e0405a,#b23fc4);width:120px"></i>${t('light')} → ${t('heavy')}</span>`;
+    const when = new Date(typeof radarInfo.time === 'number' ? radarInfo.time*1000 : radarInfo.time.replace(/(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/,'$1-$2-$3T$4:$5:$6Z')).toLocaleTimeString(LOC(),{hour:'numeric',minute:'2-digit'});
+    $('rainnote').textContent = t(radarInfo.name==='JMA' ? 'Rain radar right now from the Japan Meteorological Agency ({time}).' : 'Rain radar right now from RainViewer ({time}). Some areas have no radar coverage.', {time: when}) + ' ' + t('Scroll or pinch to zoom.');
+  }catch(e){ $('rainnote').innerHTML = `<span class="err">${t('Map failed to load.')}</span>`; }
 }
 
 // ---- places ----
@@ -1164,7 +1305,8 @@ async function geocode(q){
   // "City, ST" / "City, State" / "City, Country" picks the matching result; otherwise the biggest match
   const hit = j.results.find(r => st && ((r.admin1||'').toLowerCase().startsWith(st) || (r.country_code==='US' && stateAbbr(r.admin1)===st) || (r.country||'').toLowerCase().startsWith(st) || (r.country_code||'').toLowerCase()===st)) || j.results[0];
   const cc = (hit.country_code || '').toUpperCase();
-  return {lat:hit.latitude, lon:hit.longitude, cc, name:[hit.name, hit.admin1, cc!=='US' ? hit.country : ''].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ')};
+  const areas = [hit.name, hit.admin4, hit.admin3, hit.admin2, hit.admin1].filter(Boolean);
+  return {lat:hit.latitude, lon:hit.longitude, cc, areas, name:[hit.name, hit.admin1, cc!=='US' ? hit.country : ''].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ')};
 }
 const ABBR = {alabama:'al',alaska:'ak',arizona:'az',arkansas:'ar',california:'ca',colorado:'co',connecticut:'ct',delaware:'de',florida:'fl',georgia:'ga',hawaii:'hi',idaho:'id',illinois:'il',indiana:'in',iowa:'ia',kansas:'ks',kentucky:'ky',louisiana:'la',maine:'me',maryland:'md',massachusetts:'ma',michigan:'mi',minnesota:'mn',mississippi:'ms',missouri:'mo',montana:'mt',nebraska:'ne',nevada:'nv','new hampshire':'nh','new jersey':'nj','new mexico':'nm','new york':'ny','north carolina':'nc','north dakota':'nd',ohio:'oh',oklahoma:'ok',oregon:'or',pennsylvania:'pa','rhode island':'ri','south carolina':'sc','south dakota':'sd',tennessee:'tn',texas:'tx',utah:'ut',vermont:'vt',virginia:'va',washington:'wa','west virginia':'wv',wisconsin:'wi',wyoming:'wy'};
 const stateAbbr = n => ABBR[(n||'').toLowerCase()] || '';
