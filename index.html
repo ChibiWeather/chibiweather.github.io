@@ -1314,8 +1314,13 @@ const stateAbbr = n => ABBR[(n||'').toLowerCase()] || '';
 // ---- load + render ----
 let current = null, wx = null;
 
+// Countries (and US territories) that use °F; everywhere else gets °C
+const F_COUNTRIES = ['US','PR','GU','VI','AS','MP','BS','KY','BZ','PW','FM','MH','LR'];
 async function showPlace(p){
   current = p; wx = null;
+  // units switch to match the place shown; the °F/°C button still flips it by hand
+  const ucc = p.cc || (inUS(p) ? 'US' : '');
+  if(ucc){ metric = !F_COUNTRIES.includes(ucc); paintUnits(); }
   $('wmood').textContent = $('dmood').textContent = $('smood').textContent = t('Checking the sky...');
   document.querySelectorAll('.place').forEach(el=>el.textContent = t(p.name));
   setWorldMode(!inUS(p));
@@ -1457,7 +1462,18 @@ $('f').addEventListener('submit', async e=>{
 $('me').addEventListener('click', ()=>{
   if(!navigator.geolocation){ $('wmood').textContent=t('Location not available.'); return; }
   navigator.geolocation.getCurrentPosition(
-    pos=>showPlace({lat:pos.coords.latitude, lon:pos.coords.longitude, name:'Your location'}),
+    async pos=>{
+      const lat = pos.coords.latitude, lon = pos.coords.longitude;
+      // Find the country and town so regional warnings and units work (BigDataCloud's free client-side lookup)
+      let place = {lat, lon, name:'Your location'};
+      try{
+        const j = await fetchJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&localityLanguage=${['ja','ko','de','fr','es','pt'].includes(LANG)?LANG:'en'}`, 10000, 2);
+        const cc = (j.countryCode||'').toUpperCase(), admins = (j.localityInfo?.administrative||[]).map(a=>a.name).reverse();
+        const town = j.city || j.locality;
+        place = {lat, lon, cc, areas: [town, ...admins].filter(Boolean), name: [town, j.principalSubdivision, cc && cc!=='US' ? j.countryName : ''].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ') || 'Your location'};
+      }catch(e){}
+      showPlace(place);
+    },
     ()=>{ $('wmood').textContent = $('dmood').textContent = t('Location blocked. Type a city instead.'); });
 });
 
