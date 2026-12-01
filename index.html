@@ -1524,6 +1524,9 @@ function setSourceBadge(j){
   if(!txt) return;
   if(!b.firstChild) b.innerHTML = icon('cloud');
   b.setAttribute('aria-label', txt); b.title = txt; pop.textContent = txt;
+  if(j.source==='weatherkit'){   // Apple's required attribution
+    pop.innerHTML = esc(txt) + `<br><a href="https://weatherkit.apple.com/legal-attribution.html" target="_blank" rel="noopener"> Weather · ${esc(t('Data sources'))}</a>`;
+  }
 }
 $('srcbadge').addEventListener('click', e => { e.stopPropagation(); $('srcpop').hidden = !$('srcpop').hidden; });
 document.addEventListener('click', () => { $('srcpop').hidden = true; });
