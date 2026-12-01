@@ -47,6 +47,7 @@ body[data-sky="night"] .skydeco img{opacity:.25}
 
 /* header */
 header{display:flex;align-items:center;gap:14px;margin:4px 0 14px}
+header{position:relative}.srcbadge{margin-left:auto;align-self:flex-start;flex:none;width:34px;height:34px;min-width:0;padding:0;border-radius:50%;background:#ffd36e;border:3px solid var(--edge);box-shadow:0 3px 0 var(--edge);display:grid;place-items:center;cursor:pointer}.srcbadge[hidden]{display:none}.srcbadge .ic{width:20px;height:20px;display:block}.srcbadge:after{content:"";position:absolute;width:9px;height:9px;border-radius:50%;background:#ff8a3d;border:2px solid var(--edge);margin:-22px 0 0 22px}.srcpop{position:absolute;right:0;top:44px;z-index:40;max-width:min(280px,80vw);background:var(--paper);border:3px solid var(--edge);border-radius:12px;padding:10px 12px;font:700 13px/1.35 "Nunito",ui-rounded,sans-serif;color:var(--ink);box-shadow:0 4px 0 rgba(74,46,34,.25)}.srcpop[hidden]{display:none}
 header .logo{width:76px;height:76px;flex:none;filter:drop-shadow(0 4px 0 rgba(74,46,34,.25))}
 h1{font-size:clamp(18px,3.4vw,30px);margin:0;color:var(--head);letter-spacing:1px;
   text-shadow:3px 0 0 var(--edge),-3px 0 0 var(--edge),0 3px 0 var(--edge),0 -3px 0 var(--edge),3px 3px 0 var(--edge),-3px 3px 0 var(--edge),3px -3px 0 var(--edge),-3px -3px 0 var(--edge),0 6px 0 var(--pink)}
@@ -196,6 +197,8 @@ a{color:#3d7fc4}
       <h1>CHIBI WEATHER</h1>
       <p class="sub" data-t="Your cozy weather, rain + drought pal">Your cozy weather, rain + drought pal</p>
     </div>
+    <button type="button" id="srcbadge" class="srcbadge" hidden></button>
+    <div id="srcpop" class="srcpop" role="status" hidden></div>
   </header>
 
   <form id="f">
@@ -361,8 +364,8 @@ a{color:#3d7fc4}
 </div>
 
 <script src="i18n.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="vendor/d3.min.js"></script>
+<script src="vendor/topojson-client.min.js"></script>
 <script>
 {
 const DM = [
@@ -570,7 +573,7 @@ $('zreset').onclick = ()=>svg.transition().duration(500).call(zoom.transform, d3
 $('zpin').onclick = ()=>{
   if(pin) svg.transition().duration(600).call(zoom.transform, regionTransform(pin));
 };
-const usTopo = fetch('https://cdn.jsdelivr.net/npm/us-atlas@3/counties-10m.json').then(r=>r.json());
+const usTopo = fetch('vendor/counties-10m.json').then(r=>r.json());
 const proj = d3.geoAlbersUsa().scale(1250).translate([480,300]);
 const path = d3.geoPath(proj);
 let droughtFeatures = null, pin = null;
@@ -1024,7 +1027,7 @@ function focusMaps(p){
 let usNation = null;
 usTopo.then(us=>{ usNation = topojson.feature(us, us.objects.nation); }).catch(()=>{});
 let worldTopo = null;
-const getWorld = () => worldTopo || (worldTopo = fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json').then(r=>r.json()));
+const getWorld = () => worldTopo || (worldTopo = fetch('vendor/countries-50m.json').then(r=>r.json()));
 function inUS(p){
   if(p.cc) return p.cc === 'US';
   if(usNation) return d3.geoContains(usNation, [p.lon, p.lat]);
@@ -1421,14 +1424,26 @@ function renderSleep(){
 async function geocode(q){
   const zip = /^\d{5}$/.test(q.trim());   // a 5-digit number is treated as a US ZIP code
   const u = `https://geocoding-api.open-meteo.com/v1/search?count=10&language=${['en','de','fr','es','it','pt'].includes(LANG)?LANG:'en'}${zip?'&countryCode=US':''}&name=` + encodeURIComponent(zip ? q.trim() : q.split(',')[0].trim());
-  const j = await (await fetch(u)).json();
-  if(!j.results?.length) throw new Error('Place not found');
+  let j = null;
+  try{ j = await fetchJSON(u, 10000, 2); }catch(e){ console.warn('Open-Meteo search failed', e); }
+  if(!j?.results?.length) j = await photonSearch(q, zip).catch(()=>null) || j;   // backup search: Photon (OpenStreetMap)
+  if(!j?.results?.length) throw new Error('Place not found');
   const st = q.includes(',') ? q.split(',')[1].trim().toLowerCase() : '';
   // "City, ST" / "City, State" / "City, Country" picks the matching result; otherwise the biggest match
   const hit = j.results.find(r => st && ((r.admin1||'').toLowerCase().startsWith(st) || (r.country_code==='US' && stateAbbr(r.admin1)===st) || (r.country||'').toLowerCase().startsWith(st) || (r.country_code||'').toLowerCase()===st)) || j.results[0];
   const cc = (hit.country_code || '').toUpperCase();
   const areas = [hit.name, hit.admin4, hit.admin3, hit.admin2, hit.admin1].filter(Boolean);
   return {lat:hit.latitude, lon:hit.longitude, cc, areas, name:[hit.name, hit.admin1, cc!=='US' ? hit.country : ''].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ')};
+}
+async function photonSearch(q, zip){
+  const lang = ['en','de','fr'].includes(LANG) ? LANG : 'en';
+  const j = await fetchJSON(`https://photon.komoot.io/api/?limit=10&lang=${lang}&q=` + encodeURIComponent(zip ? q.trim() : q.split(',')[0].trim()), 10000, 1);
+  let f = (j.features || []).filter(x => x.properties && x.geometry);
+  if(zip) f = f.filter(x => x.properties.countrycode === 'US');
+  else f = f.filter(x => x.properties.osm_key === 'place' || x.properties.osm_key === 'boundary');
+  return {results: f.map(x => { const pr = x.properties; return {
+    name: zip ? (pr.city || pr.name) : pr.name, latitude: x.geometry.coordinates[1], longitude: x.geometry.coordinates[0],
+    admin1: pr.state, admin2: pr.county, country: pr.country, country_code: pr.countrycode}; })};
 }
 const ABBR = {alabama:'al',alaska:'ak',arizona:'az',arkansas:'ar',california:'ca',colorado:'co',connecticut:'ct',delaware:'de',florida:'fl',georgia:'ga',hawaii:'hi',idaho:'id',illinois:'il',indiana:'in',iowa:'ia',kansas:'ks',kentucky:'ky',louisiana:'la',maine:'me',maryland:'md',massachusetts:'ma',michigan:'mi',minnesota:'mn',mississippi:'ms',missouri:'mo',montana:'mt',nebraska:'ne',nevada:'nv','new hampshire':'nh','new jersey':'nj','new mexico':'nm','new york':'ny','north carolina':'nc','north dakota':'nd',ohio:'oh',oklahoma:'ok',oregon:'or',pennsylvania:'pa','rhode island':'ri','south carolina':'sc','south dakota':'sd',tennessee:'tn',texas:'tx',utah:'ut',vermont:'vt',virginia:'va',washington:'wa','west virginia':'wv',wisconsin:'wi',wyoming:'wy'};
 const stateAbbr = n => ABBR[(n||'').toLowerCase()] || '';
@@ -1461,9 +1476,23 @@ async function showPlace(p){
     '&past_days=30&forecast_days=7&timezone=auto'+
     '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch';
   try{
-    const r = await fetch(u), j = await r.json();
-    if(!r.ok || j.error) throw new Error(j.reason || 'HTTP '+r.status);
+    // Open-Meteo is always tried first, on every load. Backups only fill in when it fails:
+    // 1) MET Norway  2) Apple WeatherKit (iPhone app)  3) the last forecast saved on this device
+    let j = null;
+    try{ j = await fetchJSON(u, 12000, 2); }
+    catch(e){
+      if(current !== p) return;
+      for(const backup of [metForecast, weatherKitForecast]){
+        try{ j = await backup(p); if(j) break; }catch(e2){ console.warn('backup failed', e2); }
+        if(current !== p) return;
+      }
+      if(!j) j = savedForecast(p);
+      if(!j) throw e;
+    }
     if(current !== p) return;
+    if(!j.stale) saveForecast(p, j);
+    scheduleRetry(p, j.source || j.stale ? 5 : 0);
+    document.body.dataset.wxsrc = j.stale ? 'saved' : (j.source || 'open-meteo');
     wx = j;
     if(WORLD){ loadWorldDrought(p); loadWorldMaps(p); }
     renderWeather();
@@ -1475,8 +1504,202 @@ async function showPlace(p){
   }catch(e){
     if(current !== p) return;
     wx = null;
+    setSourceBadge(null);
+    scheduleRetry(p, 2);
     $('wmood').innerHTML = $('dmood').innerHTML = `<span class="err">${t('Weather failed to load. Try again.')}</span>`;
   }
+}
+
+// Tiny badge in the header when the forecast is not from Open-Meteo; tap it for the details.
+function sourceText(j){
+  if(!j) return '';
+  if(j.stale) return t('Saved forecast from {ago}. The weather services are not answering right now, so we will keep trying.', {ago: agoText(j.stale)});
+  if(j.source==='met') return t('Backup forecast from MET Norway (CC BY 4.0), because Open-Meteo is not answering right now.');
+  if(j.source==='weatherkit') return t('Backup forecast from Apple Weather, because Open-Meteo is not answering right now.');
+  return '';
+}
+function setSourceBadge(j){
+  const b = $('srcbadge'), pop = $('srcpop'), txt = sourceText(j);
+  b.hidden = !txt; pop.hidden = true;
+  if(!txt) return;
+  if(!b.firstChild) b.innerHTML = icon('cloud');
+  b.setAttribute('aria-label', txt); b.title = txt; pop.textContent = txt;
+}
+$('srcbadge').addEventListener('click', e => { e.stopPropagation(); $('srcpop').hidden = !$('srcpop').hidden; });
+document.addEventListener('click', () => { $('srcpop').hidden = true; });
+
+// ---- Last good forecast, kept on this device (one place, up to 3 days), shown only when every source fails.
+function saveForecast(p, j){
+  try{ localStorage.setItem('db-wx', JSON.stringify({lat:+p.lat, lon:+p.lon, at: Date.now(), wx: j})); }catch(e){}
+}
+function savedForecast(p){
+  try{
+    const s = JSON.parse(localStorage.getItem('db-wx') || 'null');
+    if(!s || Math.abs(s.lat - p.lat) > 0.05 || Math.abs(s.lon - p.lon) > 0.05 || Date.now() - s.at > 3*864e5) return null;
+    const j = s.wx; j.stale = s.at;
+    // move "now" to the current hour of the saved hourly forecast, so the hour list and today's numbers are not stuck in the past
+    const off = (j.utc_offset_seconds || 0)*1000, nowLoc = new Date(Date.now() + off).toISOString().slice(0,13);
+    const k = j.hourly.time.findIndex(x => x.slice(0,13) === nowLoc);
+    if(k >= 0){
+      const h = j.hourly, c = j.current;
+      c.time = h.time[k];
+      for(const [ck, hk] of [['temperature_2m','temperature_2m'],['weather_code','weather_code'],['wind_speed_10m','wind_speed_10m'],['wind_gusts_10m','wind_gusts_10m'],['relative_humidity_2m','relative_humidity_2m'],['dew_point_2m','dew_point_2m'],['is_day','is_day']])
+        if(h[hk] && h[hk][k] != null) c[ck] = h[hk][k];
+      c.apparent_temperature = c.temperature_2m;
+    }
+    return j;
+  }catch(e){ return null; }
+}
+function agoText(ms){
+  const m = Math.max(1, Math.round((Date.now() - ms)/60000));
+  return m < 60 ? t('{n} min ago', {n:m}) : m < 48*60 ? t('{n} h ago', {n:Math.round(m/60)}) : t('{n} days ago', {n:Math.round(m/1440)});
+}
+// When we are on a backup, a saved forecast or an error, quietly try Open-Meteo again in a few minutes
+// and whenever the app comes back to the front.
+let retryTimer = null, retryNeeded = false;
+function scheduleRetry(p, minutes){
+  clearTimeout(retryTimer); retryNeeded = minutes > 0;
+  if(!minutes) return;
+  retryTimer = setTimeout(()=>{ if(current === p && !document.hidden) showPlace(p); }, minutes*60000);
+}
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && retryNeeded && current) showPlace(current); });
+
+// ---- Apple WeatherKit backup (iPhone/iPad app only; the native plugin is in ios/App/App/WeatherKitPlugin.swift)
+const WK_CODE = {clear:0, hot:0, frigid:0, mostlyClear:1, partlyCloudy:2, mostlyCloudy:3, cloudy:3, breezy:2, windy:3,
+  foggy:45, haze:45, smoky:45, blowingDust:45, drizzle:53, freezingDrizzle:56, rain:63, sunShowers:80, heavyRain:65, freezingRain:66,
+  sleet:67, mixedRainAndSleet:67, mixedRainAndSnow:67, mixedSnowAndSleet:67, wintryMix:67, hail:96,
+  flurries:71, sunFlurries:71, snow:73, heavySnow:75, blowingSnow:75, blizzard:75,
+  isolatedThunderstorms:95, scatteredThunderstorms:95, thunderstorms:95, strongStorms:95, tropicalStorm:95, hurricane:95};
+async function weatherKitForecast(p){
+  const WK = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.ChibiWeatherKit;
+  if(!WK) return null;
+  const past = pastDays(p);
+  const r = await WK.forecast({lat: +p.lat, lon: +p.lon});
+  if(!r || !r.hours || !r.hours.length) return null;
+  // the plugin sends metric hour records: °C, m/s, mm per hour, %, and the WeatherKit condition name
+  const H = r.hours.map(x => ({ms: x.t, T: x.T, rh: x.rh, dp: x.dp, ws: x.ws, wg: x.wg, wd: x.wd, cc: x.cc, ps: x.ps, uv: x.uv,
+    pr: x.pr, pop: x.pop, code: WK_CODE[x.cond] ?? 3, snow: (x.snow||0) > 0 || /snow|flurr|blizzard|sleet|wintry/i.test(x.cond||''), night: x.day === false ? true : null}));
+  return buildWx(p, H, await past, 'weatherkit', r.tzOffset);
+}
+
+// ---- Backup forecast: MET Norway (api.met.no, CC BY 4.0), used when Open-Meteo is down.
+// Builds the same shape as the Open-Meteo answer (30 past days + 7 days, local times, °F / mph / inch)
+// so every page renders unchanged. Past days come from the Open-Meteo ERA5 archive when it answers.
+const MET_CODE = {clearsky:0, fair:1, partlycloudy:2, cloudy:3, fog:45,
+  lightrain:61, rain:63, heavyrain:65, lightrainshowers:80, rainshowers:81, heavyrainshowers:82,
+  lightsleet:66, sleet:67, heavysleet:67, lightsleetshowers:66, sleetshowers:67, heavysleetshowers:67,
+  lightsnow:71, snow:73, heavysnow:75, lightsnowshowers:85, snowshowers:85, heavysnowshowers:86};
+function metCode(sym){
+  if(!sym) return null;
+  const b = sym.replace(/_(day|night|polartwilight)$/,'');
+  if(b.includes('thunder')) return 95;
+  return MET_CODE[b] ?? 3;
+}
+function sunTimes(lat, lon, dateStr){            // NOAA sunrise equation, returns UTC ms or null (polar day/night)
+  const d = new Date(dateStr+'T12:00:00Z'), J = d/86400000 + 2440587.5, n = Math.round(J - 2451545 + 0.0008);
+  const Js = n - lon/360, M = (357.5291 + 0.98560028*Js) % 360, r = Math.PI/180;
+  const C = 1.9148*Math.sin(M*r) + 0.02*Math.sin(2*M*r) + 0.0003*Math.sin(3*M*r);
+  const L = (M + C + 180 + 102.9372) % 360, Jt = 2451545 + Js + 0.0053*Math.sin(M*r) - 0.0069*Math.sin(2*L*r);
+  const dec = Math.asin(Math.sin(L*r)*Math.sin(23.44*r));
+  const cw = (Math.sin(-0.833*r) - Math.sin(lat*r)*Math.sin(dec)) / (Math.cos(lat*r)*Math.cos(dec));
+  if(cw < -1 || cw > 1) return null;
+  const w = Math.acos(cw)/r/360, ms = j => (j - 2440587.5)*86400000;
+  return [ms(Jt - w), ms(Jt + w)];
+}
+async function metForecast(p){
+  const lat = (+p.lat).toFixed(4), lon = (+p.lon).toFixed(4);
+  const met = fetchJSON(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${lat}&lon=${lon}`, 20000, 2);
+  const past = pastDays(p);
+  const m = await met;
+  const ts = m.properties.timeseries, H = [];
+  // hourly steps: 1-hour data first, then the 6-hour blocks spread over each hour
+  for(let i=0; i<ts.length; i++){
+    const e = ts[i], t0 = Date.parse(e.time), x = e.data.instant.details, n1 = e.data.next_1_hours, n6 = e.data.next_6_hours;
+    const nextT = ts[i+1] ? Date.parse(ts[i+1].time) : t0 + 3600000, step = Math.max(1, Math.round((nextT - t0)/3600000));
+    const blk = n1 || n6 || e.data.next_12_hours, hrs = n1 ? 1 : n6 ? 6 : 12;
+    const pr = (blk?.details?.precipitation_amount ?? 0) / hrs, pop = blk?.details?.probability_of_precipitation ?? null, sym = blk?.summary?.symbol_code;
+    const xn = ts[i+1]?.data.instant.details;
+    for(let k=0; k<step && (step===1 || k<6); k++){
+      const f = k/step, lerp = key => xn && x[key]!=null && xn[key]!=null ? x[key] + (xn[key]-x[key])*f : x[key];
+      H.push({ms: t0 + k*3600000, T: lerp('air_temperature'), rh: lerp('relative_humidity'), dp: lerp('dew_point_temperature'),
+        ws: lerp('wind_speed'), wg: x.wind_speed_of_gust ?? (x.wind_speed!=null ? x.wind_speed*1.5 : null), wd: x.wind_from_direction,
+        cc: x.cloud_area_fraction, ps: x.air_pressure_at_sea_level, uv: x.ultraviolet_index_clear_sky, pr, pop,
+        code: metCode(sym), snow: /snow|sleet/.test(sym||''), night: /_night$/.test(sym||'') ? true : null});
+    }
+  }
+  return buildWx(p, H, await past, 'met');
+}
+function pastDays(p){                                   // 31 days from the Open-Meteo ERA5 archive, local time zone
+  const lat = (+p.lat).toFixed(4), lon = (+p.lon).toFixed(4), today = new Date(), iso = x => x.toISOString().slice(0,10);
+  return fetchJSON(`https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${iso(new Date(today-31*864e5))}&end_date=${iso(new Date(today-864e5))}`+
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_speed_10m_max,sunrise,sunset&hourly=soil_moisture_0_to_7cm'+
+    '&timezone=auto&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch', 20000, 1).catch(()=>null);
+}
+// H: hour records in metric (°C, m/s, mm per hour, %), each with a WMO weather code
+function buildWx(p, H, a, source, tzOffset){
+  const lat = +p.lat, lon = +p.lon;
+  const off = a ? a.utc_offset_seconds*1000 : tzOffset!=null ? tzOffset*1000 : Math.round(p.lon/15)*3600000;
+  const loc = ms => new Date(ms + off).toISOString().slice(0,16);          // local "YYYY-MM-DDTHH:MM"
+  const F = c => c==null ? null : Math.round((c*9/5+32)*10)/10, MPH = v => v==null ? null : Math.round(v*2.23694*10)/10, IN = mm => mm==null ? null : Math.round(mm/25.4*1000)/1000;
+  const nowMs = Date.now() - Date.now()%3600000;
+  const hs = H.filter(r => r.ms >= nowMs - 3600000);
+  const isDay = r => { if(r.night) return 0; const s = sunTimes(p.lat, p.lon, loc(r.ms).slice(0,10)); return s ? (r.ms>=s[0] && r.ms<s[1] ? 1 : 0) : (Math.abs(p.lat)>66 && ((new Date(r.ms).getUTCMonth()+3)%12<6) === (p.lat>0) ? 1 : 0); };
+  const feels = (Tc, rh, ws) => {                                          // wind chill / heat index, °C in -> °C out
+    if(Tc==null) return null;
+    const Tf = Tc*9/5+32, mph = (ws||0)*2.23694;
+    if(Tf <= 50 && mph > 3) return (35.74 + 0.6215*Tf - 35.75*mph**0.16 + 0.4275*Tf*mph**0.16 - 32)*5/9;
+    if(Tf >= 80 && rh!=null) return (-42.379 + 2.04901523*Tf + 10.14333127*rh - .22475541*Tf*rh - .00683783*Tf*Tf - .05481717*rh*rh + .00122874*Tf*Tf*rh + .00085282*Tf*rh*rh - .00000199*Tf*Tf*rh*rh - 32)*5/9;
+    return Tc;
+  };
+  const snowy = r => r.snow || (r.T!=null && r.T <= 0.5);
+  const hourly = {time:[], temperature_2m:[], weather_code:[], precipitation_probability:[], is_day:[], precipitation:[], rain:[], showers:[], snowfall:[],
+    wind_gusts_10m:[], wind_speed_10m:[], relative_humidity_2m:[], dew_point_2m:[], soil_moisture_0_to_1cm:[]};
+  // past 30 days of hourly slots keep the same indexing as Open-Meteo's past_days=30 (soil moisture from the archive)
+  const soilPast = a?.hourly?.soil_moisture_0_to_7cm || [];
+  for(let k=0; k<soilPast.length; k++){
+    hourly.time.push(a.hourly.time[k]); hourly.soil_moisture_0_to_1cm.push(soilPast[k]);
+    for(const key of Object.keys(hourly)) if(key!=='time' && key!=='soil_moisture_0_to_1cm') hourly[key].push(null);
+  }
+  for(const r of hs){
+    const sn = snowy(r);
+    hourly.time.push(loc(r.ms)); hourly.temperature_2m.push(F(r.T)); hourly.weather_code.push(r.code ?? 3);
+    hourly.precipitation_probability.push(r.pop==null ? (r.pr>0 ? 60 : 0) : Math.round(r.pop)); hourly.is_day.push(isDay(r));
+    hourly.precipitation.push(IN(r.pr)); hourly.rain.push(sn ? 0 : IN(r.pr)); hourly.showers.push(0); hourly.snowfall.push(sn ? IN(r.pr*7) : 0);
+    hourly.wind_gusts_10m.push(MPH(r.wg)); hourly.wind_speed_10m.push(MPH(r.ws)); hourly.relative_humidity_2m.push(r.rh==null?null:Math.round(r.rh));
+    hourly.dew_point_2m.push(F(r.dp)); hourly.soil_moisture_0_to_1cm.push(null);
+  }
+  // daily: 30 past days (archive, or empty) + 7 days grouped from the hourly forecast
+  const daily = {time:[], weather_code:[], temperature_2m_max:[], temperature_2m_min:[], precipitation_sum:[], snowfall_sum:[],
+    precipitation_probability_max:[], wind_speed_10m_max:[], uv_index_max:[], sunrise:[], sunset:[]};
+  const todayLoc = loc(Date.now()).slice(0,10), dayMs = dstr => Date.parse(dstr+'T00:00:00Z');
+  for(let k=30; k>=1; k--){
+    const ds = new Date(dayMs(todayLoc) - k*864e5).toISOString().slice(0,10), ai = a ? a.daily.time.indexOf(ds) : -1;
+    const g = key => ai>=0 ? a.daily[key][ai] : null, st = sunTimes(p.lat, p.lon, ds);
+    daily.time.push(ds); daily.weather_code.push(g('weather_code')); daily.temperature_2m_max.push(g('temperature_2m_max')); daily.temperature_2m_min.push(g('temperature_2m_min'));
+    daily.precipitation_sum.push(g('precipitation_sum') ?? 0); daily.snowfall_sum.push(g('snowfall_sum') ?? 0);
+    daily.precipitation_probability_max.push(null); daily.wind_speed_10m_max.push(g('wind_speed_10m_max')); daily.uv_index_max.push(null);
+    daily.sunrise.push(g('sunrise') ?? (st ? loc(st[0]) : ds+'T06:00')); daily.sunset.push(g('sunset') ?? (st ? loc(st[1]) : ds+'T18:00'));
+  }
+  for(let k=0; k<7; k++){
+    const ds = new Date(dayMs(todayLoc) + k*864e5).toISOString().slice(0,10), rs = hs.filter(r => loc(r.ms).startsWith(ds));
+    const st = sunTimes(p.lat, p.lon, ds);
+    const Ts = rs.map(r=>r.T).filter(v=>v!=null), worst = rs.map(r=>r.code).filter(v=>v!=null);
+    const prs = rs.reduce((s,r)=>s+(r.pr||0),0), sns = rs.reduce((s,r)=>s+(snowy(r)?(r.pr||0)*7:0),0);
+    daily.time.push(ds);
+    daily.weather_code.push(worst.length ? Math.max(...worst.filter(c=>c>=45).concat([Math.round(worst.reduce((s,c)=>s+Math.min(c,3),0)/worst.length)])) : 3);
+    daily.temperature_2m_max.push(Ts.length ? F(Math.max(...Ts)) : daily.temperature_2m_max.at(-1));
+    daily.temperature_2m_min.push(Ts.length ? F(Math.min(...Ts)) : daily.temperature_2m_min.at(-1));
+    daily.precipitation_sum.push(IN(prs)); daily.snowfall_sum.push(IN(sns));
+    daily.precipitation_probability_max.push(rs.length ? Math.max(0, ...rs.map(r=>r.pop ?? (r.pr>0?60:0))) : 0);
+    daily.wind_speed_10m_max.push(rs.length ? MPH(Math.max(0, ...rs.map(r=>r.ws||0))) : null);
+    daily.uv_index_max.push(rs.length ? Math.max(0, ...rs.map(r=>r.uv||0)) : 0);
+    daily.sunrise.push(st ? loc(st[0]) : ds+'T06:00'); daily.sunset.push(st ? loc(st[1]) : ds+'T18:00');
+  }
+  const c0 = hs[0] || H[0];
+  const current = {time: loc(nowMs), temperature_2m: F(c0.T), apparent_temperature: F(feels(c0.T, c0.rh, c0.ws)), weather_code: c0.code ?? 3,
+    wind_speed_10m: MPH(c0.ws), wind_gusts_10m: MPH(c0.wg), wind_direction_10m: c0.wd, relative_humidity_2m: c0.rh==null?null:Math.round(c0.rh),
+    dew_point_2m: F(c0.dp), pressure_msl: c0.ps, cloud_cover: c0.cc==null?null:Math.round(c0.cc), visibility: null, is_day: isDay(c0)};
+  return {source, latitude:lat, longitude:lon, utc_offset_seconds: off/1000, timezone: a?.timezone, current, hourly, daily};
 }
 
 function renderWeather(){
@@ -1501,6 +1724,7 @@ function renderWeather(){
     ['gauge','Pressure', presU(c.pressure_msl)],
     ['eye','Visibility', c.visibility==null?t('n/a'):distU(c.visibility)]
   ]);
+  setSourceBadge(wx);
   const uv = d.uv_index_max[T] ?? 0;
   $('tiles').innerHTML = [
     ['umbrella','RAIN CHANCE', (d.precipitation_probability_max[T] ?? 0)+'%'],
