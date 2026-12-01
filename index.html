@@ -1477,12 +1477,12 @@ async function showPlace(p){
     '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch';
   try{
     // Open-Meteo is always tried first, on every load. Backups only fill in when it fails:
-    // 1) MET Norway  2) Apple WeatherKit (iPhone app)  3) the last forecast saved on this device
+    // 1) MET Norway  2) the last forecast saved on this device
     let j = null;
     try{ j = await fetchJSON(u, 12000, 2); }
     catch(e){
       if(current !== p) return;
-      for(const backup of [metForecast, weatherKitForecast]){
+      for(const backup of [metForecast]){
         try{ j = await backup(p); if(j) break; }catch(e2){ console.warn('backup failed', e2); }
         if(current !== p) return;
       }
