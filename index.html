@@ -45,7 +45,7 @@ h1,h2,.pfont{font-family:"Press Start 2P",ui-monospace,monospace;font-weight:400
 body[data-sky="night"] .skydeco img{opacity:.25}
 @media (prefers-reduced-motion:reduce){.skydeco img{animation:none}}
 /* falling rain and snow, behind the menus */
-#precip{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:0;image-rendering:pixelated;opacity:0;transition:opacity 1.2s}
+#precip{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:0;opacity:0;transition:opacity 1.2s}
 #precip.on{opacity:1}
 
 /* header */
@@ -1912,19 +1912,38 @@ function buildWx(p, H, a, source, tzOffset){
 
 // ---- Falling rain and snow behind the menus, only when it's really coming down where you are ----
 const PRECIP = (() => {
-  const cv = document.getElementById('precip'), cx = cv.getContext('2d'), PX = 3;   // 1 canvas pixel = 3 screen points, so it looks like her pixel art
-  let kind = null, level = 0, wind = 0, isDay = 1, parts = [], raf = 0, W = 0, H = 0, flash = 0, nextFlash = 0, last = 0;
+  // Rain is drawn in 3-point blocks so it matches her pixel art; snow uses real six-armed flakes and soft round ones.
+  const cv = document.getElementById('precip'), cx = cv.getContext('2d'), PX = 3;
+  let kind = null, level = 0, wind = 0, isDay = 1, parts = [], raf = 0, W = 0, H = 0, dpr = 1, flash = 0, nextFlash = 0, last = 0;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  function size(){ W = Math.ceil(innerWidth/PX); H = Math.ceil(innerHeight/PX); cv.width = W; cv.height = H; }
+  const flakes = {};                                                   // cached snowflake drawings by size
+  function flakeImg(sz){
+    const key = sz + '@' + dpr; if(flakes[key]) return flakes[key];
+    const c = document.createElement('canvas'), n = Math.ceil((sz + 4) * dpr); c.width = c.height = n;
+    const g = c.getContext('2d'); g.scale(dpr, dpr); g.translate((sz+4)/2, (sz+4)/2); g.lineCap = 'round';
+    const R = sz/2, arms = g2 => { for(let i=0;i<6;i++){ g2.save(); g2.rotate(i*Math.PI/3);
+        g2.beginPath(); g2.moveTo(0,0); g2.lineTo(0,-R);
+        for(const f of [.45,.72]){ const b = R*(f===.45?.32:.22); g2.moveTo(0,-R*f); g2.lineTo(-b*.87,-R*f-b*.5); g2.moveTo(0,-R*f); g2.lineTo(b*.87,-R*f-b*.5); }
+        g2.stroke(); g2.restore(); } };
+    g.strokeStyle = 'rgba(95,125,190,.55)'; g.lineWidth = Math.max(2.4, sz/5); arms(g);        // soft blue edge so it shows on a pale sky
+    g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.1, sz/11); arms(g);
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(0,0,Math.max(1,sz/9),0,7); g.fill();
+    return flakes[key] = c;
+  }
+  function size(){ dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.ceil(W*dpr); cv.height = Math.ceil(H*dpr); cx.setTransform(dpr,0,0,dpr,0,0); }
   function spawn(p, top){
     const snowy = kind==='snow' || (kind==='mix' && Math.random()<.5);
-    p.snow = snowy; p.x = Math.random()*(W+40)-20; p.y = top ? -Math.random()*H*0.2 - 2 : Math.random()*H;
-    p.z = .55 + Math.random()*.45;                                   // depth: far ones are smaller, slower, fainter
-    if(snowy){ p.v = (8 + Math.random()*10)*p.z; p.r = Math.random()<.25*level+.1 ? 2 : 1; p.ph = Math.random()*6.3; }
-    else { p.v = (95 + Math.random()*55)*p.z*(.8+.3*level); p.len = Math.round((3 + Math.random()*3)*p.z + level*2); }
+    p.snow = snowy; p.x = Math.random()*(W+120)-60; p.y = top ? -Math.random()*H*0.15 - 20 : Math.random()*H;
+    p.z = .5 + Math.random()*.5;                                     // depth: far ones are smaller, slower, fainter
+    if(snowy){
+      p.crystal = Math.random() < .35 + .25*level;
+      p.sz = p.crystal ? Math.round((7 + Math.random()*9) * p.z * (.85 + .3*level)) : (1.3 + Math.random()*2.2) * p.z;
+      p.v = (22 + Math.random()*26) * p.z; p.ph = Math.random()*6.3; p.sw = 8 + Math.random()*14;
+      p.rot = Math.random()*6.3; p.spin = (Math.random()-.5) * 1.2;
+    } else { p.v = (300 + Math.random()*160)*p.z*(.8+.3*level); p.len = Math.round((3 + Math.random()*3)*p.z + level*2); }
     return p;
   }
-  function count(){ return Math.round(W*H/ (kind==='snow' ? 190 : 230) * (.25 + .75*level)); }
+  function count(){ return Math.round(W*H / (kind==='snow' ? 2600 : 2100) * (.25 + .75*level)); }
   function frame(ts){
     raf = requestAnimationFrame(frame);
     const dt = Math.min(.05, (ts - (last||ts))/1000); last = ts;
@@ -1932,19 +1951,24 @@ const PRECIP = (() => {
     const night = !isDay || kind==='storm';
     for(const p of parts){
       if(p.snow){
-        p.ph += dt*1.6; p.y += p.v*dt; p.x += (wind*.35 + Math.sin(p.ph)*4)*dt*p.z;
-        const x = Math.round(p.x), y = Math.round(p.y);
-        cx.fillStyle = `rgba(110,140,200,${.25+.2*p.z})`;               // soft blue shadow pixel so flakes show on a pale sky
-        if(p.r===2){ cx.fillRect(x-1,y+1,3,1); cx.fillRect(x,y+2,1,1); } else cx.fillRect(x,y+1,1,1);
-        cx.fillStyle = `rgba(255,255,255,${.6+.4*p.z})`;
-        if(p.r===2){ cx.fillRect(x-1,y,3,1); cx.fillRect(x,y-1,1,3); } else cx.fillRect(x,y,1,1);
+        p.ph += dt*1.3; p.y += p.v*dt; p.x += (wind*.3*p.z + Math.cos(p.ph)*p.sw*.9)*dt; p.rot += p.spin*dt;
+        const a = .55 + .45*p.z;
+        if(p.crystal){
+          const img = flakeImg(p.sz), s = p.sz + 4;
+          cx.save(); cx.globalAlpha = a; cx.translate(p.x, p.y); cx.rotate(p.rot); cx.drawImage(img, -s/2, -s/2, s, s); cx.restore();
+        } else {
+          const g = cx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.sz*1.6);
+          g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(.55, `rgba(255,255,255,${a*.8})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+          cx.fillStyle = 'rgba(95,125,190,.25)'; cx.beginPath(); cx.arc(p.x, p.y+.6, p.sz*1.05, 0, 7); cx.fill();
+          cx.fillStyle = g; cx.beginPath(); cx.arc(p.x, p.y, p.sz*1.6, 0, 7); cx.fill();
+        }
       } else {
-        p.y += p.v*dt; p.x += wind*p.z*dt;
+        p.y += p.v*dt; p.x += wind*3*p.z*dt;
         cx.fillStyle = night ? `rgba(200,215,255,${.35+.35*p.z})` : `rgba(90,120,190,${.3+.35*p.z})`;
-        const sl = wind/p.v;                                           // slant follows the wind, one pixel step at a time
-        for(let i=0;i<p.len;i++) cx.fillRect(Math.round(p.x - sl*i), Math.round(p.y - i), 1, 1);
+        const sl = wind*3/p.v, bx = Math.round(p.x/PX), by = Math.round(p.y/PX);   // pixel blocks, slanted with the wind
+        for(let i=0;i<p.len;i++) cx.fillRect(Math.round(bx - sl*i)*PX, (by - i)*PX, PX, PX);
       }
-      if(p.y > H + 6 || p.x < -30 || p.x > W + 30) spawn(p, true);
+      if(p.y > H + 20 || p.x < -80 || p.x > W + 80) spawn(p, true);
     }
     if(kind==='storm'){                                              // soft lightning glow now and then
       if(ts > nextFlash){ flash = .3; nextFlash = ts + 7000 + Math.random()*9000; }
@@ -1955,8 +1979,7 @@ const PRECIP = (() => {
     cancelAnimationFrame(raf); raf = 0; last = 0;
     if(!kind || still.matches){ cv.classList.remove('on'); parts = []; cx.clearRect(0,0,W,H); return; }
     size(); const n = count();
-    parts = parts.slice(0, n); while(parts.length < n) parts.push(spawn({}, false));
-    parts.forEach(p => spawn(p, false));
+    parts = []; while(parts.length < n) parts.push(spawn({}, false));
     cv.classList.add('on'); nextFlash = performance.now() + 2500; raf = requestAnimationFrame(frame);
   }
   addEventListener('resize', () => { if(kind) apply(); });
@@ -1965,11 +1988,10 @@ const PRECIP = (() => {
   function read(c){
     const q = new URLSearchParams(location.search).get('precip');     // ?precip=rain:1 / snow:.5 / storm / mix, for testing
     if(q){ const [k,l] = q.split(':'); return [k==='none'?null:k, l ? +l : 1]; }
-    const code = c.weather_code;
     const map = {51:['rain',.2],53:['rain',.3],55:['rain',.4],56:['mix',.3],57:['mix',.5],61:['rain',.45],63:['rain',.7],65:['rain',1],
       66:['mix',.5],67:['mix',.8],71:['snow',.35],73:['snow',.65],75:['snow',1],77:['snow',.25],80:['rain',.45],81:['rain',.7],82:['rain',1],
       85:['snow',.55],86:['snow',1],95:['storm',.85],96:['storm',.9],99:['storm',1]};
-    return map[code] || [null,0];
+    return map[c.weather_code] || [null,0];
   }
   return { set(c){
     const [k,l] = read(c);
