@@ -44,6 +44,9 @@ h1,h2,.pfont{font-family:"Press Start 2P",ui-monospace,monospace;font-weight:400
 @keyframes drift{from{transform:translateX(-140px)}to{transform:translateX(110vw)}}
 body[data-sky="night"] .skydeco img{opacity:.25}
 @media (prefers-reduced-motion:reduce){.skydeco img{animation:none}}
+/* falling rain and snow, behind the menus */
+#precip{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:0;image-rendering:pixelated;opacity:0;transition:opacity 1.2s}
+#precip.on{opacity:1}
 
 /* header */
 header{display:flex;align-items:center;gap:14px;margin:4px 0 14px}
@@ -193,6 +196,7 @@ a{color:#3d7fc4}
 </style>
 </head>
 <body data-sky="clear">
+<canvas id="precip" aria-hidden="true"></canvas>
 <div class="skydeco" aria-hidden="true">
   <img src="art/sprites/nimbus-nib-happy.png" alt="" style="top:9%;animation-duration:70s;animation-delay:-20s">
   <img src="art/sprites/rainbow-cloud-grumpy.png" alt="" style="top:38%;width:72px;animation-duration:95s;animation-delay:-60s">
@@ -1906,6 +1910,76 @@ function buildWx(p, H, a, source, tzOffset){
   return {source, latitude:lat, longitude:lon, utc_offset_seconds: off/1000, timezone: a?.timezone, current, hourly, daily};
 }
 
+// ---- Falling rain and snow behind the menus, only when it's really coming down where you are ----
+const PRECIP = (() => {
+  const cv = document.getElementById('precip'), cx = cv.getContext('2d'), PX = 3;   // 1 canvas pixel = 3 screen points, so it looks like her pixel art
+  let kind = null, level = 0, wind = 0, isDay = 1, parts = [], raf = 0, W = 0, H = 0, flash = 0, nextFlash = 0, last = 0;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  function size(){ W = Math.ceil(innerWidth/PX); H = Math.ceil(innerHeight/PX); cv.width = W; cv.height = H; }
+  function spawn(p, top){
+    const snowy = kind==='snow' || (kind==='mix' && Math.random()<.5);
+    p.snow = snowy; p.x = Math.random()*(W+40)-20; p.y = top ? -Math.random()*H*0.2 - 2 : Math.random()*H;
+    p.z = .55 + Math.random()*.45;                                   // depth: far ones are smaller, slower, fainter
+    if(snowy){ p.v = (8 + Math.random()*10)*p.z; p.r = Math.random()<.25*level+.1 ? 2 : 1; p.ph = Math.random()*6.3; }
+    else { p.v = (95 + Math.random()*55)*p.z*(.8+.3*level); p.len = Math.round((3 + Math.random()*3)*p.z + level*2); }
+    return p;
+  }
+  function count(){ return Math.round(W*H/ (kind==='snow' ? 190 : 230) * (.25 + .75*level)); }
+  function frame(ts){
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(.05, (ts - (last||ts))/1000); last = ts;
+    cx.clearRect(0,0,W,H);
+    const night = !isDay || kind==='storm';
+    for(const p of parts){
+      if(p.snow){
+        p.ph += dt*1.6; p.y += p.v*dt; p.x += (wind*.35 + Math.sin(p.ph)*4)*dt*p.z;
+        const x = Math.round(p.x), y = Math.round(p.y);
+        cx.fillStyle = `rgba(110,140,200,${.25+.2*p.z})`;               // soft blue shadow pixel so flakes show on a pale sky
+        if(p.r===2){ cx.fillRect(x-1,y+1,3,1); cx.fillRect(x,y+2,1,1); } else cx.fillRect(x,y+1,1,1);
+        cx.fillStyle = `rgba(255,255,255,${.6+.4*p.z})`;
+        if(p.r===2){ cx.fillRect(x-1,y,3,1); cx.fillRect(x,y-1,1,3); } else cx.fillRect(x,y,1,1);
+      } else {
+        p.y += p.v*dt; p.x += wind*p.z*dt;
+        cx.fillStyle = night ? `rgba(200,215,255,${.35+.35*p.z})` : `rgba(90,120,190,${.3+.35*p.z})`;
+        const sl = wind/p.v;                                           // slant follows the wind, one pixel step at a time
+        for(let i=0;i<p.len;i++) cx.fillRect(Math.round(p.x - sl*i), Math.round(p.y - i), 1, 1);
+      }
+      if(p.y > H + 6 || p.x < -30 || p.x > W + 30) spawn(p, true);
+    }
+    if(kind==='storm'){                                              // soft lightning glow now and then
+      if(ts > nextFlash){ flash = .3; nextFlash = ts + 7000 + Math.random()*9000; }
+      if(flash > 0){ cx.fillStyle = `rgba(255,255,240,${flash})`; cx.fillRect(0,0,W,H); flash -= dt*.9; }
+    }
+  }
+  function apply(){
+    cancelAnimationFrame(raf); raf = 0; last = 0;
+    if(!kind || still.matches){ cv.classList.remove('on'); parts = []; cx.clearRect(0,0,W,H); return; }
+    size(); const n = count();
+    parts = parts.slice(0, n); while(parts.length < n) parts.push(spawn({}, false));
+    parts.forEach(p => spawn(p, false));
+    cv.classList.add('on'); nextFlash = performance.now() + 2500; raf = requestAnimationFrame(frame);
+  }
+  addEventListener('resize', () => { if(kind) apply(); });
+  still.addEventListener?.('change', apply);
+  // weather code → what's falling and how hard (0..1)
+  function read(c){
+    const q = new URLSearchParams(location.search).get('precip');     // ?precip=rain:1 / snow:.5 / storm / mix, for testing
+    if(q){ const [k,l] = q.split(':'); return [k==='none'?null:k, l ? +l : 1]; }
+    const code = c.weather_code;
+    const map = {51:['rain',.2],53:['rain',.3],55:['rain',.4],56:['mix',.3],57:['mix',.5],61:['rain',.45],63:['rain',.7],65:['rain',1],
+      66:['mix',.5],67:['mix',.8],71:['snow',.35],73:['snow',.65],75:['snow',1],77:['snow',.25],80:['rain',.45],81:['rain',.7],82:['rain',1],
+      85:['snow',.55],86:['snow',1],95:['storm',.85],96:['storm',.9],99:['storm',1]};
+    return map[code] || [null,0];
+  }
+  return { set(c){
+    const [k,l] = read(c);
+    const ws = Math.min(35, c.wind_speed_10m || 0), dir = (c.wind_direction_10m||0)*Math.PI/180;
+    kind = k; level = l; isDay = c.is_day;
+    wind = -Math.sin(dir) * ws * 1.6;                                 // wind comes FROM the direction, so it pushes the other way
+    apply();
+  }};
+})();
+
 function renderWeather(){
   const c = wx.current, d = wx.daily, h = wx.hourly;
   const T = 30; // index of today in daily (after 30 past days)
@@ -1914,6 +1988,7 @@ function renderWeather(){
   setMascot('sprite-w', girl, sprite, weatherScenes(c, d, h));
   $('logo').src = 'art/sprites/' + girl + '.png';
   document.body.dataset.sky = skyFor(c);
+  try{ PRECIP.set(c); }catch(e){ console.warn(e); }
 
   $('wmood').textContent = t(msg);
   $('temp').innerHTML = tU(c.temperature_2m) + `<small>${degU()}</small>`;
