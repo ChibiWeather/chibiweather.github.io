@@ -87,9 +87,7 @@ button.alt{background:var(--blue)}
 .sprite{position:relative;width:150px;height:150px;flex:none;border:4px solid var(--edge);border-radius:18px;
   background:radial-gradient(circle at 50% 60%,#fff 0 35%,var(--sky2) 70%);display:grid;place-items:center}
 .sprite img{width:100%;height:100%;image-rendering:pixelated;display:block}
-.sprite .scene{width:112%;height:112%;margin-top:-8%;background-size:400% 100%;background-repeat:no-repeat;animation:poses 4.8s steps(4) infinite}
-@keyframes poses{from{background-position-x:0%}to{background-position-x:133.333%}}
-@media (prefers-reduced-motion:reduce){.sprite .scene{animation:none}}
+.sprite .scene{width:112%;height:112%;margin-top:-8%;background-size:400% 100%;background-repeat:no-repeat}
 .sprite .side{position:absolute;right:-16px;bottom:-16px;width:62px;height:62px;filter:drop-shadow(0 3px 0 rgba(74,46,34,.3));animation:bob 2.4s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-4px)}}
 .mood{font-size:22px;font-weight:800}
@@ -500,14 +498,14 @@ function pickScene(el, ids){
   let cur = null; try{ cur = current; }catch(e){}   // first paint runs before the place is set up
   const seed = el + (cur ? (+cur.lat).toFixed(2) + (+cur.lon).toFixed(2) : '') + new Date().toISOString().slice(0,13);
   let h = 0; for(const ch of seed) h = (h*31 + ch.charCodeAt(0)) >>> 0;
-  return ids[h % ids.length];
+  return [ids[h % ids.length], Math.floor(h / 7) % 4];   // scene, and which of its 4 poses
 }
 function setMascot(el, girl, cloud, scenes){
   const ids = scenes && scenes.length ? scenes : SCENE_FOR[girl];
   const side = cloud ? `<img class="side" src="art/sprites/${cloud}.png" alt="">` : '';
   if(ids){
-    const id = pickScene(el, ids);
-    $(el).innerHTML = `<div class="scene" data-scene="${id}" style="background-image:url(art/scenes/${id}.webp)"></div>` + side;
+    const [id, pose] = pickScene(el, ids);
+    $(el).innerHTML = `<div class="scene" data-scene="${id}-${pose+1}" style="background-image:url(art/scenes/${id}.webp);background-position-x:${pose*100/3}%"></div>` + side;
   } else {
     $(el).innerHTML = `<img src="art/sprites/${girl}.png" alt="">` + side;
   }
