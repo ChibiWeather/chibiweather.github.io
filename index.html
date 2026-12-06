@@ -87,6 +87,9 @@ button.alt{background:var(--blue)}
 .sprite{position:relative;width:150px;height:150px;flex:none;border:4px solid var(--edge);border-radius:18px;
   background:radial-gradient(circle at 50% 60%,#fff 0 35%,var(--sky2) 70%);display:grid;place-items:center}
 .sprite img{width:100%;height:100%;image-rendering:pixelated;display:block}
+.sprite .scene{width:112%;height:112%;margin-top:-8%;background-size:400% 100%;background-repeat:no-repeat;animation:poses 4.8s steps(4) infinite}
+@keyframes poses{from{background-position-x:0%}to{background-position-x:133.333%}}
+@media (prefers-reduced-motion:reduce){.sprite .scene{animation:none}}
 .sprite .side{position:absolute;right:-16px;bottom:-16px;width:62px;height:62px;filter:drop-shadow(0 3px 0 rgba(74,46,34,.3));animation:bob 2.4s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-4px)}}
 .mood{font-size:22px;font-weight:800}
@@ -479,8 +482,101 @@ try{ const t = location.hash==='#drought' ? 'drought' : location.hash==='#rain' 
 // Art from Keith, cut to 80px with a light pixel pass: art/sprites/<character>-<pose>.png
 // Originals are kept in art/originals.
 // The girl is the main mascot; the cloud rides along as a small sidekick in the corner.
-function setMascot(el, girl, cloud){
-  $(el).innerHTML = `<img src="art/sprites/${girl}.png" alt="">` + (cloud ? `<img class="side" src="art/sprites/${cloud}.png" alt="">` : '');
+// Painted 4-pose scenes (art/scenes/NN.webp, 4 poses side by side). Each pixel girl name maps to the scenes that fit it;
+// the weather page passes its own list (season, sunrise/sunset, rainbows, snow days...). Sheet 18 (snowball fight) is only
+// used on days with a lot of snow that day or the day before.
+const SCENE_FOR = {
+  'girl-sunny-wave':['33','34'], 'girl-sunny-popsicle':['35'], 'girl-sunny-fanning':['36'], 'girl-sunny-melted':['35','36'],
+  'girl-rain-umbrella':['01','05','06'], 'girl-rain-splash':['02','03'], 'girl-rain-soaked':['04'], 'girl-rain-windy':['11','12'],
+  'girl-storm-thunder':['07','09'], 'girl-storm-dizzy':['08','28'], 'girl-storm-gale':['11','12'], 'girl-storm-nervous':['08','09'],
+  'girl-ice-skating':['25'], 'girl-ice-wobbly':['27'], 'girl-ice-slip':['26'], 'girl-ice-fallen':['26'],
+  'girl-snow-happy':['17'], 'girl-snow-snowball':['19','20'], 'girl-snow-shiver':['22'], 'girl-snow-buried':['21'],
+  'girl-fog-yawn':['32','40'], 'girl-fog-rubbing':['31'], 'girl-fog-lost':['30'], 'girl-fog-cane':['29'],
+  'girl-night-wave':['43'], 'girl-night-yawn':['44'], 'girl-night-tired':['38'], 'girl-night-asleep':['44'],
+  'girl-drought-watering':['33','31'], 'girl-drought-sweaty':['37'], 'girl-drought-empty':['37'], 'girl-drought-collapsed':['37']
+};
+function pickScene(el, ids){
+  // same pick all hour for the same place and page, a fresh one next hour
+  let cur = null; try{ cur = current; }catch(e){}   // first paint runs before the place is set up
+  const seed = el + (cur ? (+cur.lat).toFixed(2) + (+cur.lon).toFixed(2) : '') + new Date().toISOString().slice(0,13);
+  let h = 0; for(const ch of seed) h = (h*31 + ch.charCodeAt(0)) >>> 0;
+  return ids[h % ids.length];
+}
+function setMascot(el, girl, cloud, scenes){
+  const ids = scenes && scenes.length ? scenes : SCENE_FOR[girl];
+  const side = cloud ? `<img class="side" src="art/sprites/${cloud}.png" alt="">` : '';
+  if(ids){
+    const id = pickScene(el, ids);
+    $(el).innerHTML = `<div class="scene" data-scene="${id}" style="background-image:url(art/scenes/${id}.webp)"></div>` + side;
+  } else {
+    $(el).innerHTML = `<img src="art/sprites/${girl}.png" alt="">` + side;
+  }
+}
+// Which painted scenes fit the weather right now, most specific first
+function weatherScenes(c, d, h){
+  const code = c.weather_code, T = c.temperature_2m, gust = c.wind_gusts_10m || 0, dew = c.dew_point_2m;
+  const visMi = c.visibility==null ? 1 : c.visibility/1609, hr = Number(c.time.slice(11,13)), mon = Number(c.time.slice(5,7)), day = Number(c.time.slice(8,10));
+  const lat = current ? +current.lat : 40, south = lat < 0;
+  const season = ['winter','winter','spring','spring','spring','summer','summer','summer','autumn','autumn','autumn','winter'][(mon - 1 + (south ? 6 : 0)) % 12];
+  const D = 30, snowToday = d.snowfall_sum[D] || 0, snowYday = d.snowfall_sum[D-1] || 0, bigSnowDay = Math.max(snowToday, snowYday) >= 4;
+  const snowDay = Math.max(snowToday, snowYday) >= 1;
+  let s = h.time.findIndex(x=>x.slice(0,13)===c.time.slice(0,13)); if(s<0) s = 0;
+  const rainedLately = h.precipitation.slice(Math.max(0, s-3), s).reduce((a,b)=>a+(b||0), 0) >= 0.01;
+  const mins = x => Date.parse(x + ':00Z') / 60000, now = mins(c.time.slice(0,16));
+  const sinceRise = d.sunrise[D] ? now - mins(d.sunrise[D]) : 999, toSet = d.sunset[D] ? mins(d.sunset[D]) - now : 999;
+  // storms and ice
+  if(code===96 || code===99) return ['28'];
+  if(code>=95) return ['07','08','09'];
+  if(code===56 || code===57) return ['27'];
+  if(code===66 || code===67) return ['27','26'];
+  // snow falling
+  if((code>=71 && code<=77) || code===85 || code===86){
+    if(gust>=35 || code===75 && gust>=25) return ['21'];
+    if(code===75 || code===86 || code===73 || code===85) return bigSnowDay ? ['18','19','20'] : ['19','20'];
+    return ['17'];
+  }
+  if(gust>=35) return ['11','12'];
+  // rain
+  if(code===65 || code===82) return ['04'];
+  if(code===80 || code===81) return ['06','02'];
+  if(code>=61 && code<=63) return ['02','03','05'];
+  if(code>=51 && code<=55) return ['01'];
+  // fog
+  if(code===45 || code===48) return visMi < 0.5 || code===48 ? ['29','30'] : ['31'];
+  // snow on the ground after a snowy day
+  if(c.is_day && T <= 38 && bigSnowDay) return ['18','19','20'];
+  if(c.is_day && T <= 38 && snowDay) return ['19','20'];
+  // cold and dry
+  if(T <= 15) return ['22'];
+  if(T <= 32) return c.is_day ? (hr < 11 ? ['23','24'] : ['22','25','24']) : ['22'];
+  // heat and muggy air
+  if(T >= 97) return ['35'];
+  if(T >= 88) return ['36','35'];
+  if(dew != null && dew >= 68 && T >= 78 && code <= 3) return ['38'];
+  // night sky
+  if(!c.is_day){
+    if(code <= 1){
+      const meteors = (mon===8 && day>=11 && day<=13) || (mon===12 && day>=13 && day<=14) || (mon===1 && day>=3 && day<=4) || (mon===11 && day>=17 && day<=18);
+      if(meteors) return ['46'];
+      if(Math.abs(lat) >= 55 && (south ? (mon>=3 && mon<=9) : (mon>=9 || mon<=3))) return ['45','43'];
+      return hr>=23 || hr<5 ? ['44'] : ['43','44'];
+    }
+    return ['44'];
+  }
+  // sunrise, sunset, rainbows
+  if(sinceRise >= 0 && sinceRise <= 75 && code <= 3) return ['41'];
+  if(toSet >= -15 && toSet <= 75 && code <= 3) return ['42'];
+  if(code <= 2 && rainedLately) return ['15','16'];
+  // breezy
+  if(gust >= 25) return ['13','10'];
+  if(gust >= 15 && T >= 55) return ['14','10'];
+  // clouds
+  if(code === 3) return ['40','32'];
+  if(code === 2) return ['39','32'];
+  // sunny, by season
+  if(season === 'autumn' && T >= 40 && T <= 75) return ['47','34'];
+  if(season === 'spring' && T >= 50 && T <= 82) return ['48','33'];
+  return ['33','34'];
 }
 // Girl pose that goes with each cloud pose (same mild-to-extreme step).
 const GIRL = {
@@ -919,7 +1015,7 @@ function renderStorm(){
   const h = wx.hourly;
   const all = findStorms(), big = all.filter(e=>e.big), ev = big[0] || null;
   const [girl, cloud, msg] = stormMascot(ev);
-  setMascot('sprite-s', girl, cloud);
+  setMascot('sprite-s', girl, cloud, ev ? null : wx.current.is_day ? ['49'] : ['44']);   // calm: the little weather reporter
   $('smood').textContent = t(msg);
   const tab = document.querySelector('[data-page=storm]');
   tab.classList.toggle('alert', !!ev || (Array.isArray(alerts) && alerts.length>0));
@@ -1710,7 +1806,7 @@ function renderWeather(){
   const T = 30; // index of today in daily (after 30 past days)
   const [sprite, msg] = weatherMood(c);
   const girl = girlFor(sprite, c);
-  setMascot('sprite-w', girl, sprite);
+  setMascot('sprite-w', girl, sprite, weatherScenes(c, d, h));
   $('logo').src = 'art/sprites/' + girl + '.png';
   document.body.dataset.sky = skyFor(c);
 
