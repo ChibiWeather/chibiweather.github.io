@@ -88,6 +88,22 @@ button.alt{background:var(--blue)}
   background:radial-gradient(circle at 50% 60%,#fff 0 35%,var(--sky2) 70%);display:grid;place-items:center}
 .sprite img{width:100%;height:100%;image-rendering:pixelated;display:block}
 .sprite .scene{width:112%;height:112%;margin-top:-8%;background-size:400% 100%;background-repeat:no-repeat}
+/* Sleep page: the girl hangs off the shelf, drops, walks, waits, climbs back up (art/motion, vendor/motion-player.js) */
+.nightstage{position:relative;overflow:hidden;height:300px;margin:0 0 26px;border:4px solid var(--edge);border-radius:16px;
+  background:radial-gradient(1.5px 1.5px at 12% 18%,#fff 98%,transparent),radial-gradient(1.5px 1.5px at 33% 9%,#fff 98%,transparent),
+  radial-gradient(2px 2px at 58% 22%,#fff 98%,transparent),radial-gradient(1.5px 1.5px at 81% 12%,#fff 98%,transparent),
+  radial-gradient(1.5px 1.5px at 92% 30%,#fff 98%,transparent),radial-gradient(2px 2px at 7% 40%,#fff 98%,transparent),
+  radial-gradient(circle at 88% 16%,#fff6c9 0 18px,rgba(255,246,201,.25) 19px 30px,transparent 31px),
+  linear-gradient(#2c3570,#5b5aa6 62%,#9b86c4)}
+.nightstage:after{content:"";position:absolute;left:0;right:0;bottom:0;height:12px;background:#8a6a55;border-top:3px solid var(--edge)}
+.nightstage:before{content:"";position:absolute;top:150px;left:26%;bottom:12px;width:12px;background:#c99f7a;border:3px solid var(--edge);border-top:0}
+.shelf{position:absolute;top:110px;left:26%;right:14%;min-height:40px;display:flex;align-items:center;justify-content:center;
+  background:#fff5dc;border:3px solid var(--edge);border-radius:10px;box-shadow:0 4px 0 rgba(74,46,34,.35);padding:4px 8px}
+#zchips{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font:800 13px/1.2 "Nunito",ui-rounded,sans-serif;color:var(--ink)}
+#zchips span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+#zchips .ic{width:16px;height:16px}
+.wg-motion-sprite{image-rendering:auto}
+@media(max-width:520px){.nightstage{height:270px}.shelf{top:100px;left:24%;right:8%}.nightstage:before{top:140px;left:24%}#zchips{gap:7px;font-size:12px}}
 .sprite .side{position:absolute;right:-16px;bottom:-16px;width:62px;height:62px;filter:drop-shadow(0 3px 0 rgba(74,46,34,.3));animation:bob 2.4s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-4px)}}
 .mood{font-size:22px;font-weight:800}
@@ -307,6 +323,9 @@ a{color:#3d7fc4}
 
   <!-- ===== SLEEP PAGE ===== -->
   <section class="page" id="page-sleep" hidden>
+    <div class="nightstage" id="zstage" aria-hidden="true">
+      <div class="shelf" id="zshelf"><span id="zchips"></span></div>
+    </div>
     <div class="grid">
       <div class="box">
         <h2 data-t="SLEEP CHECK">SLEEP CHECK</h2>
@@ -367,6 +386,8 @@ a{color:#3d7fc4}
 <script src="i18n.js"></script>
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/topojson-client.min.js"></script>
+<script src="vendor/motion-data.js"></script>
+<script src="vendor/motion-player.js"></script>
 <script>
 {
 const DM = [
@@ -461,6 +482,19 @@ function showPage(name){
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected', b.dataset.page===name));
   document.querySelectorAll('.page').forEach(p=>p.hidden = p.id !== 'page-'+name);
   try{ localStorage.setItem('db-tab', name); }catch(e){}
+  sleepStroll(name === 'sleep');
+}
+// The girl on the Sleep page shelf: started the first time the page shows, paused while it's hidden.
+let stroller = null;
+function sleepStroll(on){
+  if(on && !stroller && window.WeatherGirlMotionPlayer){
+    try{
+      stroller = new WeatherGirlMotionPlayer({stage: $('zstage'), menu: $('zshelf'), atlas: 'art/motion/girl-motion.png',
+        data: window.WeatherGirlMotionData, size: 130});
+    }catch(e){ console.warn('stroll', e); return; }
+  }
+  if(!stroller) return;
+  if(on && !matchMedia('(prefers-reduced-motion: reduce)').matches) stroller.play(); else if(!on) stroller.pause();
 }
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 document.querySelectorAll('.tabs .tic').forEach(el=>{ el.innerHTML = icon(el.dataset.icon); });
@@ -1500,6 +1534,7 @@ function renderSleep(){
   else if(low < 45 && f.k === 'Comfortable'){ mood = 'Chilly night. Cozy blankets on!'; g = 'girl-night-yawn'; c = 'night-sleepy'; }
   setMascot('sprite-z', g, c);
   $('zmood').textContent = t(mood);
+  $('zchips').innerHTML = `<span>${icon('moon')}${tU(bed)}°</span><span>${icon('thermo')}${tU(low)}°</span><span>${icon('drop')}${rh==null ? '--' : Math.round(rh)+'%'}</span>`;
   $('zstats').innerHTML = rows([
     ['moon', 'Bedtime (10 PM)', `${tU(bed)}${degU()}`],
     ['thermo', 'Low tonight', `${tU(low)}${degU()}`],
