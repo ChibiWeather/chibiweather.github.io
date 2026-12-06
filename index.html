@@ -93,6 +93,8 @@ button.alt{background:var(--blue)}
 #zstage[hidden]{display:none}
 #page-sleep > .grid{margin-top:46px}
 .wg-motion-sprite{image-rendering:auto}
+#pollen .quip .scene{width:64px;height:64px;flex:none;background-size:400% 100%;background-repeat:no-repeat}
+.pl0{background:#e8e2d6}.pl1{background:#bfe8c4}.pl2{background:#f6e9b8}.pl3{background:#ffc38a}.pl4{background:#ff8a8a}
 .sprite .side{position:absolute;right:-16px;bottom:-16px;width:62px;height:62px;filter:drop-shadow(0 3px 0 rgba(74,46,34,.3));animation:bob 2.4s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-4px)}}
 .mood{font-size:22px;font-weight:800}
@@ -242,6 +244,10 @@ a{color:#3d7fc4}
         <div class="box">
           <h2 data-t="TODAY">TODAY</h2>
           <div class="tiles" id="tiles"></div>
+        </div>
+        <div class="box">
+          <h2 data-t="POLLEN">POLLEN</h2>
+          <div id="pollen"><div class="note" data-t="Loading...">Loading...</div></div>
         </div>
         <div class="box">
           <h2 data-t="NEXT 24 HOURS">NEXT 24 HOURS</h2>
@@ -1634,6 +1640,7 @@ async function showPlace(p){
     renderStorm();
     renderRain();
     renderSleep();
+    loadPollen(p);
     try{ localStorage.setItem('db-last', JSON.stringify(p)); }catch(e){}
   }catch(e){
     if(current !== p) return;
@@ -1642,6 +1649,66 @@ async function showPlace(p){
     scheduleRetry(p, 2);
     $('wmood').innerHTML = $('dmood').innerHTML = `<span class="err">${t('Weather failed to load. Try again.')}</span>`;
   }
+}
+
+// ---- Pollen ----
+// Real counts (grains/m³) from the Open-Meteo air-quality API where it has them (Europe). Everywhere else,
+// and in Europe's off season gaps, a rough estimate from the season, temperature, rain and wind.
+// Levels use the US National Allergy Bureau scale for each pollen type.
+const POLLEN_CUTS = {trees:[1,15,90,1500], grass:[1,5,20,200], weeds:[1,10,50,500]};
+const pollenLevel = (kind, v) => v==null ? null : POLLEN_CUTS[kind].filter(c => v >= c).length;   // 0 none ... 4 very high
+const POLLEN_WORDS = ['None','Low','Moderate','High','Very high'];
+const pWord = n => LANG==='en' ? POLLEN_WORDS[n] : t('pollen:' + POLLEN_WORDS[n]);
+function pollenEstimate(p){
+  const c = wx.current, d = wx.daily, T = 30, lat = +p.lat;
+  const mon = Number(c.time.slice(5,7)), m = lat < 0 ? ((mon + 5) % 12) + 1 : mon;   // southern seasons flipped
+  const tropics = Math.abs(lat) < 23;
+  // typical season curves (0-3) for a mid-latitude place, by month 1-12
+  const cal = {trees:[0,1,2,3,3,1,0,0,0,0,0,0], grass:[0,0,0,1,2,3,3,2,1,0,0,0], weeds:[0,0,0,0,0,0,1,2,3,2,1,0]};
+  const out = {};
+  for(const k of ['trees','grass','weeds']){
+    let n = tropics ? (k==='grass' ? 2 : 1) : cal[k][m-1];
+    if(n > 0){
+      const hi = d.temperature_2m_max[T], rain = d.precipitation_sum[T] || 0, wind = d.wind_speed_10m_max[T] || 0;
+      if(rain >= 0.1) n--;                 // rain washes pollen out of the air
+      if(hi != null && hi < 50) n--;       // cold days keep plants quiet
+      if(rain < 0.02 && wind >= 12 && hi >= 60) n++;   // dry, warm and breezy spreads it
+      n = Math.max(0, Math.min(4, n));
+    }
+    out[k] = n;
+  }
+  return out;
+}
+async function loadPollen(p){
+  const lat = +p.lat, lon = +p.lon;
+  let real = null;
+  if(lat > 30 && lat < 72 && lon > -25 && lon < 45){        // where Open-Meteo has pollen
+    try{
+      const j = await fetchJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=alder_pollen,birch_pollen,olive_pollen,grass_pollen,mugwort_pollen,ragweed_pollen&forecast_days=1&timezone=auto`, 12000, 2);
+      const h = j.hourly, mx = keys => { const v = keys.flatMap(k => (h[k]||[]).filter(x=>x!=null)); return v.length ? Math.max(...v) : null; };
+      const tr = mx(['alder_pollen','birch_pollen','olive_pollen']), gr = mx(['grass_pollen']), we = mx(['mugwort_pollen','ragweed_pollen']);
+      if(tr!=null || gr!=null || we!=null) real = {trees: pollenLevel('trees', tr||0), grass: pollenLevel('grass', gr||0), weeds: pollenLevel('weeds', we||0), raw:{trees:tr, grass:gr, weeds:we}};
+    }catch(e){ console.warn('pollen', e); }
+  }
+  if(current !== p || !wx) return;
+  renderPollen(real || pollenEstimate(p), !!real);
+}
+let lastPollen = null;
+function renderPollen(L, real){
+  lastPollen = [L, real];
+  const top = Math.max(L.trees, L.grass, L.weeds);
+  const pill = n => `<span class="dm pl${n}">${esc(pWord(n))}</span>`;
+  const amt = k => real && L.raw && L.raw[k] != null && L.raw[k] > 0 ? ` <small>${Math.round(L.raw[k])}/m³</small>` : '';
+  const tip = top >= 3 ? 'Achoo! Lots of pollen. Keep windows shut and wash up after being outside.'
+    : top === 2 ? 'Some pollen around. Allergy folks, keep tissues handy.'
+    : top === 1 ? 'A little pollen. Most people will feel fine.' : 'No pollen to worry about. Breathe easy!';
+  const scene = top >= 2 ? '48' : '33', pose = top >= 3 ? 2 : 0;
+  $('pollen').innerHTML = rows([
+    ['sprout','Trees', pill(L.trees) + amt('trees')],
+    ['sprout','Grass', pill(L.grass) + amt('grass')],
+    ['sprout','Weeds', pill(L.weeds) + amt('weeds')]
+  ]) + `<div class="quip"><div class="scene" style="background-image:url(art/scenes/${scene}.webp);background-position-x:${pose*100/3}%"></div><span>${esc(t(tip))}</span></div>`
+    + `<div class="note">${esc(t(real ? 'Pollen counts from Open-Meteo (Copernicus).' : 'Rough estimate from the season and today’s weather. Real pollen counts are only available in Europe.'))}</div>`;
 }
 
 // Tiny badge in the header when the forecast is not from Open-Meteo; tap it for the details.
@@ -1977,7 +2044,7 @@ $('lang').onchange = ()=>{
   applyStatic(); fitTabs(); if(WORLD){ paintWorldNotes(); paintWorldRain(); $('dmaptitle').textContent = t('SOIL MOISTURE MAP'); } else { buildLegend(); paintMapNote(); rainLegend(); }
   if(rainImg && $('rainnote').textContent && !/\.\.\./.test($('rainnote').textContent)) $('rainnote').textContent = t(RAIN[rainMode].label) + ' ' + t('Scroll or pinch to zoom.');
   if(current) document.querySelectorAll('.place').forEach(el=>el.textContent = t(current.name));
-  if(wx){ renderWeather(); renderDrought(); renderStorm(); renderSleep(); }
+  if(wx){ renderWeather(); renderDrought(); renderStorm(); renderSleep(); if(lastPollen) renderPollen(...lastPollen); }
   renderRain(); renderAlerts();
 };
 applyStatic(); fitTabs();
@@ -1988,7 +2055,7 @@ paintUnits();
 $('units').onclick = ()=>{
   metric = !metric; paintUnits();
   try{ localStorage.setItem('db-units', metric ? 'c' : 'f'); }catch(e){}
-  if(wx){ renderWeather(); renderDrought(); renderStorm(); renderSleep(); }
+  if(wx){ renderWeather(); renderDrought(); renderStorm(); renderSleep(); if(lastPollen) renderPollen(...lastPollen); }
   renderRain();
 };
 }
