@@ -1912,7 +1912,7 @@ function buildWx(p, H, a, source, tzOffset){
 
 // ---- Falling rain and snow behind the menus, only when it's really coming down where you are ----
 const PRECIP = (() => {
-  // Rain is drawn in 3-point blocks so it matches her pixel art; snow uses real six-armed flakes and soft round ones.
+  // Rain is drawn in 3-point blocks so it matches her pixel art; snow uses seven-armed flakes (Keith asked for 7) and soft round ones.
   const cv = document.getElementById('precip'), cx = cv.getContext('2d'), PX = 3;
   let kind = null, level = 0, wind = 0, isDay = 1, parts = [], raf = 0, W = 0, H = 0, dpr = 1, flash = 0, nextFlash = 0, last = 0;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1921,7 +1921,7 @@ const PRECIP = (() => {
     const key = sz + '@' + dpr; if(flakes[key]) return flakes[key];
     const c = document.createElement('canvas'), n = Math.ceil((sz + 4) * dpr); c.width = c.height = n;
     const g = c.getContext('2d'); g.scale(dpr, dpr); g.translate((sz+4)/2, (sz+4)/2); g.lineCap = 'round';
-    const R = sz/2, arms = g2 => { for(let i=0;i<6;i++){ g2.save(); g2.rotate(i*Math.PI/3);
+    const R = sz/2, arms = g2 => { for(let i=0;i<7;i++){ g2.save(); g2.rotate(i*2*Math.PI/7);
         g2.beginPath(); g2.moveTo(0,0); g2.lineTo(0,-R);
         for(const f of [.45,.72]){ const b = R*(f===.45?.32:.22); g2.moveTo(0,-R*f); g2.lineTo(-b*.87,-R*f-b*.5); g2.moveTo(0,-R*f); g2.lineTo(b*.87,-R*f-b*.5); }
         g2.stroke(); g2.restore(); } };
