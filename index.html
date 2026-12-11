@@ -250,16 +250,16 @@ a{color:#3d7fc4}
           <div class="tiles" id="tiles"></div>
         </div>
         <div class="box">
-          <h2 data-t="POLLEN">POLLEN</h2>
-          <div id="pollen"><div class="note" data-t="Loading...">Loading...</div></div>
-        </div>
-        <div class="box">
           <h2 data-t="NEXT 24 HOURS">NEXT 24 HOURS</h2>
           <div class="hours" id="hours"></div>
         </div>
         <div class="box">
-          <h2 data-t="7-DAY FORECAST">7-DAY FORECAST</h2>
+          <h2 data-t="10-DAY FORECAST">10-DAY FORECAST</h2>
           <div class="days" id="days"></div>
+        </div>
+        <div class="box">
+          <h2 data-t="POLLEN">POLLEN</h2>
+          <div id="pollen"><div class="note" data-t="Loading...">Loading...</div></div>
         </div>
       </div>
     </div>
@@ -1068,7 +1068,7 @@ function renderStorm(){
   const tab = document.querySelector('[data-page=storm]');
   tab.classList.toggle('alert', !!ev || (Array.isArray(alerts) && alerts.length>0));
   const when = k => new Date(h.time[k]).toLocaleString(LOC(),{weekday:'short',hour:'numeric'});
-  const d = wx.daily, wk = {rain: d.precipitation_sum.slice(30).reduce((a,b)=>a+(b||0),0) - d.snowfall_sum.slice(30).reduce((a,b)=>a+(b||0),0)/10, snow: d.snowfall_sum.slice(30).reduce((a,b)=>a+(b||0),0)};
+  const d = wx.daily, wk = {rain: d.precipitation_sum.slice(30,37).reduce((a,b)=>a+(b||0),0) - d.snowfall_sum.slice(30,37).reduce((a,b)=>a+(b||0),0)/10, snow: d.snowfall_sum.slice(30,37).reduce((a,b)=>a+(b||0),0)};
   wk.rain = Math.max(0, wk.rain);
   renderTonight();
   if(!ev){
@@ -1617,7 +1617,7 @@ async function showPlace(p){
     '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,pressure_msl,cloud_cover,visibility,is_day'+
     '&hourly=temperature_2m,weather_code,precipitation_probability,is_day,precipitation,rain,showers,snowfall,wind_gusts_10m,wind_speed_10m,relative_humidity_2m,dew_point_2m,soil_moisture_0_to_1cm'+
     '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,uv_index_max,sunrise,sunset'+
-    '&past_days=30&forecast_days=7&timezone=auto'+
+    '&past_days=30&forecast_days=10&timezone=auto'+
     '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch';
   try{
     // Open-Meteo is always tried first, on every load. Backups only fill in when it fails:
@@ -1791,7 +1791,7 @@ async function weatherKitForecast(p){
 }
 
 // ---- Backup forecast: MET Norway (api.met.no, CC BY 4.0), used when Open-Meteo is down.
-// Builds the same shape as the Open-Meteo answer (30 past days + 7 days, local times, °F / mph / inch)
+// Builds the same shape as the Open-Meteo answer (30 past days + up to 10 days, local times, °F / mph / inch)
 // so every page renders unchanged. Past days come from the Open-Meteo ERA5 archive when it answers.
 const MET_CODE = {clearsky:0, fair:1, partlycloudy:2, cloudy:3, fog:45,
   lightrain:61, rain:63, heavyrain:65, lightrainshowers:80, rainshowers:81, heavyrainshowers:82,
@@ -1888,8 +1888,9 @@ function buildWx(p, H, a, source, tzOffset){
     daily.precipitation_probability_max.push(null); daily.wind_speed_10m_max.push(g('wind_speed_10m_max')); daily.uv_index_max.push(null);
     daily.sunrise.push(g('sunrise') ?? (st ? loc(st[0]) : ds+'T06:00')); daily.sunset.push(g('sunset') ?? (st ? loc(st[1]) : ds+'T18:00'));
   }
-  for(let k=0; k<7; k++){
+  for(let k=0; k<10; k++){
     const ds = new Date(dayMs(todayLoc) + k*864e5).toISOString().slice(0,10), rs = hs.filter(r => loc(r.ms).startsWith(ds));
+    if(k > 1 && !rs.length) break;                                   // a backup may cover fewer than 10 days; show what it has
     const st = sunTimes(p.lat, p.lon, ds);
     const Ts = rs.map(r=>r.T).filter(v=>v!=null), worst = rs.map(r=>r.code).filter(v=>v!=null);
     const prs = rs.reduce((s,r)=>s+(r.pr||0),0), sns = rs.reduce((s,r)=>s+(snowy(r)?(r.pr||0)*7:0),0);
@@ -2076,7 +2077,7 @@ function renderDrought(){
     ['cactus','Drought level', dmLabel],
     ['drop','Rain, last 30 days', rainU(past)],
     ['sprout','Topsoil moisture', soil==null?t('n/a'):soil.toFixed(2)+' m³/m³'+(soil<0.15?' '+t('(dry)'):soil>0.3?' '+t('(wet)'):'')],
-    ['umbrella','Rain next 7 days', rainU(d.precipitation_sum.slice(30).reduce((a,b)=>a+(b||0),0))]
+    ['umbrella','Rain next 7 days', rainU(d.precipitation_sum.slice(30,37).reduce((a,b)=>a+(b||0),0))]
   ]);
   $('dmood').textContent = t(lvl!=null ? DM[lvl+1].mood : failed ? 'The drought map is not answering. Tap Try again.' : 'Checking the drought map...');
   // Girl and Nimbus Nib both get worse as drought gets worse
@@ -2094,7 +2095,7 @@ function renderWorldDrought(d, past, soil){
     ['drop','Rain vs normal, 90 days', w && w.pct!=null && !w.err ? Math.round(w.pct)+'%' : '...'],
     ['bucket','Rain, last 30 days', rainU(past)],
     ['sprout','Topsoil moisture', soil==null?t('n/a'):soil.toFixed(2)+' m³/m³'+(soil<0.15?' '+t('(dry)'):soil>0.3?' '+t('(wet)'):'')],
-    ['umbrella','Rain next 7 days', rainU(d.precipitation_sum.slice(30).reduce((a,b)=>a+(b||0),0))]
+    ['umbrella','Rain next 7 days', rainU(d.precipitation_sum.slice(30,37).reduce((a,b)=>a+(b||0),0))]
   ]) + `<div class="note">${t('Estimate from rain over the last 90 days compared with the same weeks in the past 10 years (Open-Meteo). Official drought ratings exist only for the US.')}</div>`;
   $('dmood').textContent = t(lvl!=null ? DM[lvl+1].mood : failed ? 'The drought map is not answering. Tap Try again.' : 'Checking the drought map...');
   const step = lvl==null||lvl<0 ? 0 : lvl<2 ? 1 : lvl<3 ? 2 : 3;
